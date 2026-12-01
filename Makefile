@@ -176,24 +176,44 @@ clean:
 	rm -f ${TOOLS} *.o
 	rm -rf ${NATIVE_BUILD_DIR}
 
+# Bootstrap the integrated tools if absent; never replace the newer
+# DAIMOS-owned implementation by default. Explicit all is for standalone
+# prefixes or controlled historical tests.
+SHARED_INSTALL ?= auto
 install: all
 	mkdir -p "${DESTDIR}${BINDIR}" "${DESTDIR}${DATADIR}/simh" "${DESTDIR}${INCLUDEDIR}"
 	for f in ${STALE_TOOLS}; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
-	for f in ${TOOLS}; do cp "$$f" "${DESTDIR}${BINDIR}/$$f"; chmod 755 "${DESTDIR}${BINDIR}/$$f"; done
-	cp p10run-js-v1.cjs "${DESTDIR}${BINDIR}/p10run-js-v1"
-	chmod 755 "${DESTDIR}${BINDIR}/p10run-js-v1"
+	@case "${SHARED_INSTALL}" in all|auto) ;; *) echo "invalid SHARED_INSTALL" >&2; exit 2;; esac
+	@for f in ${TOOLS}; do \
+	    if [ "$$f" = p10run ] || [ "$$f" = d6lz ] || \
+	       [ "${SHARED_INSTALL}" = all ] || \
+	       [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
+	        install -m 755 "$$f" "${DESTDIR}${BINDIR}/$$f" || exit 1; \
+	    fi; \
+	done
+	install -m 755 p10run-js-v1.cjs "${DESTDIR}${BINDIR}/p10run-js-v1"
+	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
 	ln -sf mkinitfs0 "${DESTDIR}${BINDIR}/mkinitfs"
 	cp ${SIMH_INIS} "${DESTDIR}${DATADIR}/simh/"
 	chmod 644 "${DESTDIR}${DATADIR}"/simh/*
-	cp pdp10-sixbit.h tsfs-format.h p10run-batch-v1.h "${DESTDIR}${INCLUDEDIR}/"
-	chmod 644 "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h" "${DESTDIR}${INCLUDEDIR}/p10run-batch-v1.h"
+	@if [ "${SHARED_INSTALL}" = all ] || [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
+	    install -m 644 pdp10-sixbit.h tsfs-format.h "${DESTDIR}${INCLUDEDIR}/"; \
+	fi
+	install -m 644 p10run-batch-v1.h "${DESTDIR}${INCLUDEDIR}/"
 
 uninstall:
-	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
+	@if [ -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
+	    for f in p10run p10run-js-v1 d6lz; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
+	else \
+	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
+	fi
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
-	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h" "${DESTDIR}${INCLUDEDIR}/p10run-batch-v1.h"
+	@if [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
+	    rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"; \
+	fi
+	rm -f "${DESTDIR}${INCLUDEDIR}/p10run-batch-v1.h"
 
 help:
 	@echo "DAIMOS TOOLS"

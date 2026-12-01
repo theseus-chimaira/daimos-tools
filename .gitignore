@@ -29,3 +29,11 @@ img2dpic
 __pycache__/
 
 /pdp6-aap-batch-v1
+
+# Additional generated build/test output (v1)
+*.pyc
+*.dobj
+*.dxr
+*.map
+*.tmp
+*.swp
