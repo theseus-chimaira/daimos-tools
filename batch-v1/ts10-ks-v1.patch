@@ -1,0 +1,127 @@
+--- a/emu/main.c
++++ b/emu/main.c
+@@ -119,9 +119,14 @@
+ 	exit(0);
+ }
+ 
++extern int p10batch_main(const char *request);
++
+ int main(int argc, char **argv)
+ {
+ 	int idx;
++
++	if (argc == 3 && !strcmp(argv[1], "--batch"))
++		return p10batch_main(argv[2]);
+ 
+ #ifdef HAVE_SIGACTION
+ 	sigInt.sa_handler = emu_Interrupt;
+--- a/pdp10/cpu_main.c
++++ b/pdp10/cpu_main.c
+@@ -30,6 +30,21 @@
+ #include "pdp10/ks10.h"
+ #include "pdp10/iodefs.h"
+ 
++/* Batch hooks are inactive during interactive execution. */
++extern jmp_buf p10_SetJump;
++static int p10batch_active;
++static unsigned long p10batch_budget, p10batch_cycles;
++static const char *p10batch_reason;
++static void p10batch_tick(void)
++{
++    if (!p10batch_active) return;
++    if (p10batch_cycles >= p10batch_budget) {
++        p10batch_reason = "STEP_LIMIT";
++        longjmp(p10_SetJump, 1);
++    }
++    ++p10batch_cycles;
++}
++
+ #define IMM  ((int36)eAddr)
+ #define IMMS ((int36)eAddr << 18)
+ 
+@@ -161,6 +176,7 @@
+ 			eAddr = VMA(eAddr + (eaMode ? prvAC : curAC)[Index]);
+ 
+ 		if (Indirect) {
++            p10batch_tick();
+ 			data = p10_vRead(eAddr, eaMode);
+ //			if (KX10_IntrQ)
+ //				emu_Abort(p10_SetJump, P10_INTERRUPT);
+@@ -269,6 +285,11 @@
+ // Execute instruction at specific address once.
+ void p10_Execute(int30 xAddr, int mode)
+ {
++    if (p10batch_active && xAddr <= 020) {
++        p10batch_reason = "LOW_CORE";
++        longjmp(p10_SetJump, 1);
++    }
++    p10batch_tick();
+ 	// Execute trap instruction when TRAP1 or/and TRAP2
+ 	// flags had been set in PC Flags and pager turned on.
+ 	if (KX10_Pager_On && (FLAGS & FLG_TRAPS)) {
+@@ -1695,6 +1716,7 @@
+ 				T1 = 1; /* Halt Code 1 - Halt Instruction */
+ 				p10_SetHaltStatus(); // Store info on starting HSB address
+ 				p10_State = EMU_HALT;
++                if (p10batch_active) p10batch_reason = "HALT";
+ 			}
+ 			break;
+ 
+@@ -5181,8 +5203,10 @@
+ 	p10_CacheHits = 0;
+ 
+ 	// Switch to run state for TTY console.
+-	ts10_StartTimer();
+-	ts10_SetAlarm(p10_HandleTimer);
++	if (!p10batch_active) {
++        ts10_StartTimer();
++        ts10_SetAlarm(p10_HandleTimer);
++    }
+ 
+ 	// Enable KL10 real timer
+ 	if (ISCPU(CNF_KL10))
+@@ -5190,9 +5214,10 @@
+ 
+ 	abValue = setjmp(p10_SetJump);
+ 	if (abValue > 0) {
+-		ts10_StopTimer();
++		if (!p10batch_active) ts10_StopTimer();
+ 		return abValue;
+ 	} else if (abValue < 0) {
++        if (p10batch_active) return abValue;
+ 		switch (abValue) {
+ 			case P10_INTERRUPT:
+ 			case P10_ABORT:
+@@ -5216,7 +5241,7 @@
+ 
+ 		// ACTION: Need that to being set by timer.
+ 
+-		if (ts10_ClkInterval-- <= 0)
++		if (!p10batch_active && ts10_ClkInterval-- <= 0)
+ 			ts10_ExecuteTimer();
+ 
+ 		if (KX10_IntrQ) {
+@@ -5228,7 +5253,7 @@
+ 	}
+ 
+ 	// Switch back to command state.
+-	ts10_StopTimer();
++	if (!p10batch_active) ts10_StopTimer();
+ 	return EMU_OK;
+ }
+ 
+@@ -5931,7 +5956,7 @@
+ 			break;
+ 
+ 		case CNF_KS10:
+-			p10_Console = p10_InitConsole();
++			if (!p10batch_active) p10_Console = p10_InitConsole();
+ 			KX10_CalcEffAddr   = KS10_CalcEffAddr;
+ 			KX10_PageRefill    = KS10_PageRefill;
+ 			KX10_PageTrap1     = KS10_PageTrap1;
+@@ -5942,3 +5967,5 @@
+ 	}
+ 	
+ }
++
++#include "ts10-ks-v1.c"

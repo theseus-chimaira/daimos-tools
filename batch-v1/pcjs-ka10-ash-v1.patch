@@ -1,0 +1,14 @@
+diff --git a/machines/dec/pdp10/modules/v2/cpuops.js b/machines/dec/pdp10/modules/v2/cpuops.js
+index a3acce0..ab593b1 100644
+--- a/machines/dec/pdp10/modules/v2/cpuops.js
++++ b/machines/dec/pdp10/modules/v2/cpuops.js
+@@ -1695,7 +1695,8 @@ PDP10.opASH = function(op, ac)
+             }
+         } else {
+             if (s <= -35) {
+-                v = (w < PDP10.INT_LIMIT)? 0 : PDP10.INT_MASK;
++                // The sign remains set and fills all 35 magnitude bits.
++                v = (w < PDP10.INT_LIMIT)? 0 : PDP10.WORD_MASK;
+             } else {
+                 v = Math.trunc(w / Math.pow(2, -s));
+                 if (w > PDP10.INT_MASK) {

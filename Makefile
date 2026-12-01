@@ -180,18 +180,20 @@ install: all
 	mkdir -p "${DESTDIR}${BINDIR}" "${DESTDIR}${DATADIR}/simh" "${DESTDIR}${INCLUDEDIR}"
 	for f in ${STALE_TOOLS}; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
 	for f in ${TOOLS}; do cp "$$f" "${DESTDIR}${BINDIR}/$$f"; chmod 755 "${DESTDIR}${BINDIR}/$$f"; done
+	cp p10run-js-v1.cjs "${DESTDIR}${BINDIR}/p10run-js-v1"
+	chmod 755 "${DESTDIR}${BINDIR}/p10run-js-v1"
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
 	ln -sf mkinitfs0 "${DESTDIR}${BINDIR}/mkinitfs"
 	cp ${SIMH_INIS} "${DESTDIR}${DATADIR}/simh/"
 	chmod 644 "${DESTDIR}${DATADIR}"/simh/*
-	cp pdp10-sixbit.h tsfs-format.h "${DESTDIR}${INCLUDEDIR}/"
-	chmod 644 "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"
+	cp pdp10-sixbit.h tsfs-format.h p10run-batch-v1.h "${DESTDIR}${INCLUDEDIR}/"
+	chmod 644 "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h" "${DESTDIR}${INCLUDEDIR}/p10run-batch-v1.h"
 
 uninstall:
-	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS}; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
+	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
-	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"
+	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h" "${DESTDIR}${INCLUDEDIR}/p10run-batch-v1.h"
 
 help:
 	@echo "DAIMOS TOOLS"
@@ -199,3 +201,19 @@ help:
 	@echo "  MAKE INSTALL PDP10_PREFIX=/PATH"
 	@echo "  MAKE UNINSTALL PDP10_PREFIX=/PATH"
 	@echo "  MAKE CLEAN"
+
+# Optional adapter: reads AAP sources without changing that checkout.
+AAP_PDP6_SOURCE ?= ../pdp6
+.PHONY: aap-batch-v1 install-aap-batch-v1
+aap-batch-v1: pdp6-aap-batch-v1
+
+pdp6-aap-batch-v1: pdp6-aap-batch-v1.c build-pdp6-aap-batch-v1.py p10run-batch-v1.h \
+	${AAP_PDP6_SOURCE}/emu/apr.c ${AAP_PDP6_SOURCE}/emu/mem.c \
+	${AAP_PDP6_SOURCE}/emu/pdp6.h ${AAP_PDP6_SOURCE}/emu/threading.c \
+	${AAP_PDP6_SOURCE}/emu/threading.h ${AAP_PDP6_SOURCE}/tools/pdp6common.c \
+	${AAP_PDP6_SOURCE}/tools/pdp6common.h
+	AAP_PDP6_SOURCE="${AAP_PDP6_SOURCE}" CC="${CC}" python3 build-pdp6-aap-batch-v1.py "$@"
+
+install-aap-batch-v1: aap-batch-v1
+	install -d "${DESTDIR}${BINDIR}"
+	install -m 755 pdp6-aap-batch-v1 "${DESTDIR}${BINDIR}/pdp6-aap-batch-v1"
