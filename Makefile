@@ -181,6 +181,10 @@ clean:
 # prefixes or controlled historical tests.
 SHARED_INSTALL ?= auto
 install: all
+	$(MAKE) install-built-v1
+
+.PHONY: install-built-v1
+install-built-v1:
 	mkdir -p "${DESTDIR}${BINDIR}" "${DESTDIR}${DATADIR}/simh" "${DESTDIR}${INCLUDEDIR}"
 	for f in ${STALE_TOOLS}; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
 	@case "${SHARED_INSTALL}" in all|auto) ;; *) echo "invalid SHARED_INSTALL" >&2; exit 2;; esac

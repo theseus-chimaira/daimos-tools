@@ -3,7 +3,9 @@
 set -eu
 tools=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source=${KLH10_SOURCE:-$HOME/git/klh10}
-prefix=${PDP10_PREFIX:-/usr/local}
+PDP10_PREFIX=${PDP10_PREFIX:-/usr/local}
+prefix=$PDP10_PREFIX
+. "$tools/install-priv-v1.sh"
 temp_root=${TMPDIR:-$HOME/tmp}
 mkdir -p "$temp_root"
 build=$(mktemp -d "$temp_root/p10run-kn10-ks-batch-v1.XXXXXX")
@@ -50,10 +52,8 @@ for variant in ks ks-its; do
     }
     cp "bld-$variant/kn10-$variant" "$build/kn10-$variant-batch-v1"
 done
-mkdir -p "$prefix/bin"
 for variant in ks ks-its; do
-    install -m 755 "$build/kn10-$variant-batch-v1" \
-        "$prefix/bin/kn10-$variant-batch-v1"
+    p10_install_bin "$build/kn10-$variant-batch-v1" "kn10-$variant-batch-v1"
     printf 'Installed: %s/bin/kn10-%s-batch-v1 --batch <request-path>\n' \
         "$prefix" "$variant"
 done
