@@ -50,14 +50,19 @@ module p10perf_ks10_memory_v1 (
     // Requests outside the supported interface are rejected, not
     // silently translated into ordinary memory accesses.
     wire legal = !reset && !abort_cycle && !sweep &&
-                 (!pending || consume) &&
+                 (!pending || (consume && ready)) &&
                  !io_cycle && !lookup_fault &&
                  (physical_cycle || virtual_address >= 18'o20) &&
                  !(read_cycle && write_cycle) &&
                  (read_cycle || write_cycle || write_test) &&
                  (physical_cycle || !paging_enabled ||
                   (mapping_valid && mapping_user == user_space));
-    assign rejected = begin_cycle && !legal;
+    // Do not lose an outstanding transfer on an early consume or sweep.
+    wire retire = consume && ready;
+    wire sweep_allowed = sweep && !pending && !begin_cycle;
+    assign rejected = (begin_cycle && !legal) ||
+                      (consume && !ready && !abort_cycle && !reset) ||
+                      (sweep && !sweep_allowed);
 
     reg [17:0] va;
     reg [21:0] pa;
@@ -83,12 +88,11 @@ module p10perf_ks10_memory_v1 (
 
     wire hit;
     wire [35:0] cache_word, fill_word;
-    // A sweep must not overlap a memory transfer. Inhibit acceptance
-    // during the sweep; the microcode must not consume in that interval.
-    wire request = pending && !sweep;
+    // A rejected sweep cannot cancel or hide an outstanding transfer.
+    wire request = pending;
     p10perf_ks10_transfer_v1 transfer (
         .clk(clk), .reset(reset), .begin_cycle(begin_cycle && legal),
-        .consume(consume), .abort_cycle(abort_cycle),
+        .consume(retire), .abort_cycle(abort_cycle),
         .request(request), .read_cycle(rd), .write_cycle(wr),
         .write_test(test), .write_ready(write_ready), .write_data(write_data),
         .cache_hit(hit), .cache_data(cache_word),
@@ -108,7 +112,7 @@ module p10perf_ks10_memory_v1 (
         .lookup_fault(1'b0), .hit(hit), .read_word(cache_word),
         .transfer_complete(cache_fill), .transfer_address(va),
         .transfer_user(user_tag), .transfer_physical(phys),
-        .transfer_word(fill_word), .sweep(sweep), .sweep_offset(sweep_offset));
+        .transfer_word(fill_word), .sweep(sweep_allowed), .sweep_offset(sweep_offset));
 
     assign memory_address = pa;
     assign memory_read = memory_request && rd;
