@@ -202,6 +202,7 @@ install-built-v1:
 	install -m 755 p10perf-v10.py "${DESTDIR}${BINDIR}/p10perf"
 	install -m 755 p10perf-source-v1.py "${DESTDIR}${BINDIR}/p10perf-source-v1"
 	install -m 755 p10perf-ks10-seq-v1.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq-v1"
+	install -m 755 p10perf-ks10-seq-v2.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq-v2"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference-v1"
 	install -m 644 p10perf-reference-v1/*-v1.tsv "${DESTDIR}${DATADIR}/p10perf-reference-v1/"
 	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
@@ -217,9 +218,9 @@ install-built-v1:
 
 uninstall:
 	@if [ -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
-	    for f in p10run p10run-js-v1 p10perf-ka10-v1.cjs p10perf-ka10-v2.cjs p10perf-ka10-float-v1.cjs p10perf-ki10-v1.cjs p10perf p10perf-source-v1 p10perf-ks10-seq-v1 d6lz; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
+	    for f in p10run p10run-js-v1 p10perf-ka10-v1.cjs p10perf-ka10-v2.cjs p10perf-ka10-float-v1.cjs p10perf-ki10-v1.cjs p10perf p10perf-source-v1 p10perf-ks10-seq-v1 p10perf-ks10-seq-v2 d6lz; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
 	else \
-	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1 p10perf-ka10-v1.cjs p10perf-ka10-v2.cjs p10perf-ka10-float-v1.cjs p10perf-ki10-v1.cjs p10perf p10perf-source-v1 p10perf-ks10-seq-v1; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
+	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1 p10perf-ka10-v1.cjs p10perf-ka10-v2.cjs p10perf-ka10-float-v1.cjs p10perf-ki10-v1.cjs p10perf p10perf-source-v1 p10perf-ks10-seq-v1 p10perf-ks10-seq-v2; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
 	fi
 	for f in pdp6 ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference-v1/$$f-v1.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
