@@ -199,7 +199,7 @@ install-built-v1:
 	install -m 644 p10perf-ka10-v2.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-v2.cjs"
 	install -m 644 p10perf-ka10-float-v1.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-float-v1.cjs"
 	install -m 644 p10perf-ki10-v1.cjs "${DESTDIR}${BINDIR}/p10perf-ki10-v1.cjs"
-	install -m 755 p10perf-v9.py "${DESTDIR}${BINDIR}/p10perf"
+	install -m 755 p10perf-v10.py "${DESTDIR}${BINDIR}/p10perf"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference-v1"
 	install -m 644 p10perf-reference-v1/*-v1.tsv "${DESTDIR}${DATADIR}/p10perf-reference-v1/"
 	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
