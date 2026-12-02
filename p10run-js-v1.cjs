@@ -78,6 +78,10 @@ async function ka10(root) {
     cpu.initBus({panel: null}, bus, cpu, null);
     if (!bus.addMemory(0, half, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
     cpu.reset();
+    const finishProfile = process.env.P10PERF_KA_V1 === "1" ?
+        require("./p10perf-ka10-v1.cjs").attach(cpu, PDP10,
+            [__filename, ...["cpustate", "cpuops", "defines"].map(
+                name => path.join(modules, name + ".js"))]) : null;
     let reason = null;
     const stop = cpu.stopCPU.bind(cpu);
     const undefinedOp = cpu.opUndefined.bind(cpu);
@@ -104,6 +108,7 @@ async function ka10(root) {
         // PCjs counts an indirect address resolution as a separate
         // cycle. A budget bounds these cycles as well as instructions.
         step() { cpu.stepCPU(0); return reason; },
+        finishProfile,
         close() {}
     };
 }
@@ -138,6 +143,7 @@ async function runBatch(backend, request) {
             ++cycles;
         }
         reason ||= machine.atLowCore() ? "LOW_CORE" : "STEP_LIMIT";
+        if (machine.finishProfile) machine.finishProfile(reason, cycles);
         console.log("P10RUN_STOP_V1", reason, fmt(machine.pc(), 6), cycles);
         for (let i = 0; i < addresses.length; ++i) {
             const a = addresses[i];
