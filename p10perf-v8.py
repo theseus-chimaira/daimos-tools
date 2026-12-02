@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Read successful p10run PDP-6, KA10, KI10 and KS10 aggregate timing reports.
+
+Counts cover complete outer instruction-start intervals; HALT is excluded.
+Logical pulse delays are not physical time. No guest code is executed here.
+"""
+import argparse
+import csv
+import hashlib
+import io
+from decimal import Decimal
+import json
+from pathlib import Path
+import re
+import sys
+
+# Versioned reference data is separate from the dynamic AAP report model.
+# The same directory layout is used by source and staged installs.
+REFERENCE_MACHINES = ("pdp6", "ka10", "ki10", "kl10", "ks10")
+
+
+def reference_text(machine):
+    if machine not in REFERENCE_MACHINES:
+        raise ValueError("unsupported reference machine")
+    here = Path(__file__).resolve().parent
+    name = "p10perf-reference-v1"
+    directory = here / name
+    if not directory.is_dir():
+        directory = here.parent / "share" / "daimos-tools" / name
+    return (directory / (machine + "-v1.tsv")).read_text(encoding="ascii")
+
+
+HEADER = re.compile(r"P10PERF_V([123]) ([0-9a-f]{64}) ([0-9]+) ([0-9]+)")
+BUCKET = re.compile(r"P10PERF_OP_V1 ([0-7]{3}) ([0-9]+) ([0-9]+)")
+MEMORY = re.compile(r"P10PERF_MEM_V2" + r" ([0-9]+)" * 6)
+STACK = re.compile(r"P10PERF_STACK_V3 ([0-9]+) ([0-9]+)")
+MEMORY_KEYS = ("fast_read", "fast_write", "fast_readwrite",
+               "core_read", "core_write", "core_readwrite")
+# DEC F-67 (162, 161C), April 1966, table 1-1, pp. 1-4--1-5.
+# Type 166 call-to-return times in ns, 10 ft bus, no relocation.
+# A read/write request has a read call plus a later 265 ns restart.
+# Sum these only as nominal service demand, not as program elapsed time.
+MEMORY_REFERENCE = {
+    "fast_read": (115, 380),
+    "fast_write": (155, 420),
+    "fast_readwrite": (115, 645),
+    "core_read": (2485, 2750),
+    "core_write": (485, 750),
+    "core_readwrite": (2485, 3015),
+}
+
+
+def nominal_memory_service(memory):
+    return sum(memory[k] * MEMORY_REFERENCE[k][1] for k in MEMORY_KEYS)
+
+
+STOP = re.compile(r"^P10RUN_STOP_V1 HALT [0-7]{6} ([0-9]+)$", re.M)
+
+
+def read_report(path):
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    metadata_lines = text.split("\n========== ", 1)[0].splitlines()
+    if "machine=ka10" in metadata_lines:
+        return read_ka10_report(text)
+    if "machine=ki10" in metadata_lines:
+        return read_ki10_report(text)
+    if "machine=ks10" in metadata_lines:
+        return read_ks10_report(text)
+    metadata, sep, body = text.partition("========== aap output ==========\n")
+    output, diag_sep, diagnostics = body.partition(
+        "========== backend diagnostics ==========\n")
+    required = ("machine=pdp6", "emulator=aap", "termination=HALT",
+                "rc=0", "result=PASS")
+    if not sep or not diag_sep or any(
+            metadata.splitlines().count(k) != 1 for k in required):
+        raise ValueError("not a successful PDP-6 AAP p10run report")
+    stops = STOP.findall(output)
+    if len(stops) != 1:
+        raise ValueError("missing or duplicate HALT record")
+    lines = [line for line in diagnostics.splitlines()
+             if line.startswith("P10PERF_")]
+    if len(lines) < 2 or lines[-1] != "P10PERF_END_V1":
+        raise ValueError("missing, incomplete or invalid performance profile")
+    match = HEADER.fullmatch(lines[0])
+    if not match:
+        raise ValueError("invalid performance header")
+    version, model, intervals, ticks = match.groups()
+    intervals, ticks = int(intervals), int(ticks)
+    counts = {}
+    memory = None
+    buckets = lines[1:-1]
+    stack = {}
+    if version == "3":
+        if not buckets:
+            raise ValueError("missing stack profile")
+        if buckets[-1] == "P10PERF_STACK_V3 unavailable":
+            stack = {"stack_status": "unavailable"}
+        else:
+            match = STACK.fullmatch(buckets[-1])
+            if not match:
+                raise ValueError("invalid stack profile")
+            capacity, peak = map(int, match.groups())
+            if not 0 < capacity <= 0o400000 or peak > capacity:
+                raise ValueError("invalid stack bounds")
+            stack = {"stack_status": "measured",
+                     "stack_capacity_words": capacity, "peak_stack_words": peak}
+        buckets = buckets[:-1]
+    if version in ("2", "3"):
+        if not buckets or not MEMORY.fullmatch(buckets[-1]):
+            raise ValueError("missing memory request counters")
+        memory = dict(zip(MEMORY_KEYS,
+                          map(int, MEMORY.fullmatch(buckets[-1]).groups())))
+        buckets = buckets[:-1]
+        if (not intervals and any(memory.values())) or any(
+                n > ticks for n in memory.values()):
+            raise ValueError("inconsistent memory request counts")
+    for line in buckets:
+        match = BUCKET.fullmatch(line)
+        if not match:
+            raise ValueError("invalid performance bucket")
+        op, count, cost = match.groups()
+        count, cost = int(count), int(cost)
+        if op in counts or count <= 0 or cost < count:
+            raise ValueError("invalid or duplicate opcode bucket")
+        counts[op] = {"intervals": count, "ticks": cost}
+    if (sum(v["intervals"] for v in counts.values()) != intervals or
+            sum(v["ticks"] for v in counts.values()) != ticks or
+            intervals >= int(stops[0])):
+        raise ValueError("inconsistent profile totals")
+    return {"schema": "p10perf-aap-v" + version, "model": model,
+            "intervals": intervals, "ticks": ticks, "opcodes": counts,
+            "dispatches_including_halt_and_xct": int(stops[0]),
+            "terminal_instruction_excluded": True,
+            **stack,
+            **({"memory_requests": memory,
+                "nominal_memory_service_ns": nominal_memory_service(memory),
+                "memory_reference": "DEC-F67-162-161C-196604-table1-1"}
+               if memory is not None else {})}
+
+
+def read_ka10_report(text):
+    """Read the bounded PCjs nominal-cost profile; never fill unknown costs."""
+    metadata, sep, body = text.partition("========== pcjs output ==========\n")
+    output, diag_sep, diagnostics = body.partition(
+        "========== backend diagnostics ==========\n")
+    required = ("machine=ka10", "emulator=pcjs", "termination=HALT",
+                "rc=0", "result=PASS")
+    if not sep or not diag_sep or any(
+            metadata.splitlines().count(k) != 1 for k in required):
+        raise ValueError("not a successful KA10 PCjs p10run report")
+    stops = STOP.findall(output)
+    if len(stops) != 1:
+        raise ValueError("missing or duplicate HALT record")
+    lines = [line for line in diagnostics.splitlines()
+             if line.startswith("P10PERF_")]
+    if len(lines) < 2 or lines[-1] not in ("P10PERF_KA_END_V1", "P10PERF_KA_END_V2"):
+        raise ValueError("missing or unavailable KA10 profile")
+    version = lines[-1][-1]
+    header = re.fullmatch(r"P10PERF_KA_V" + version + r" ([0-9a-f]{64})" +
+                          r" ([0-9]+)" * (4 if version == "1" else 6), lines[0])
+    if not header:
+        raise ValueError("invalid KA10 profile header")
+    model, *values = header.groups()
+    total, known, ns, extra = map(int, values[:4])
+    byte_extra, blt_extra = map(int, values[4:]) if version == "2" else (0, 0)
+    if byte_extra + blt_extra > extra:
+        raise ValueError("invalid KA10 extra-step totals")
+    counts = {}
+    for line in lines[1:-1]:
+        row = re.fullmatch(r"P10PERF_KA_OP_V" + version + r" ([0-7]{3})" +
+                           r" ([0-9]+)" * 3, line)
+        if not row:
+            raise ValueError("invalid KA10 opcode record")
+        op, *values = row.groups()
+        count, priced, cost = map(int, values)
+        if (op in counts or not count or priced > count or
+                cost < priced or (not priced and cost)):
+            raise ValueError("invalid KA10 opcode totals")
+        counts[op] = {"intervals": count, "priced_intervals": priced,
+                      "nominal_ns": cost}
+    if version == "2" and (
+            byte_extra != sum(counts.get(op, {}).get("intervals", 0)
+                              for op in ("134", "135", "136", "137")) or
+            (blt_extra and "251" not in counts)):
+        raise ValueError("inconsistent KA10 multi-phase step totals")
+    if (sum(v["intervals"] for v in counts.values()) != total or
+            sum(v["priced_intervals"] for v in counts.values()) != known or
+            sum(v["nominal_ns"] for v in counts.values()) != ns or
+            total + extra + 1 != int(stops[0])):
+        raise ValueError("inconsistent KA10 profile totals")
+    return {"schema": "p10perf-ka10-v" + version, "model": model,
+            "configuration": "DEC-1968-exec-single-1us-core-fast-AC",
+            "intervals": total, "priced_intervals": known,
+            "unpriced_intervals": total - known, "nominal_ns": ns,
+            "indirect_decode_steps": extra - byte_extra - blt_extra,
+            **({"byte_phase_steps": byte_extra, "blt_repeat_steps": blt_extra,
+                "backend_extra_steps": extra} if version == "2" else {}),
+            "complete": total == known,
+            "opcodes": counts, "terminal_instruction_excluded": True}
+
+
+def read_ki10_report(text):
+    """Read nominal execution and residual-fetch intervals, not a clock."""
+    metadata, sep, body = text.partition("========== pdp10-js output ==========\n")
+    output, diag_sep, diagnostics = body.partition(
+        "========== backend diagnostics ==========\n")
+    required = ("machine=ki10", "emulator=pdp10-js", "termination=HALT",
+                "rc=0", "result=PASS")
+    if not sep or not diag_sep or any(
+            metadata.splitlines().count(k) != 1 for k in required):
+        raise ValueError("not a successful KI10 pdp10-js p10run report")
+    stops = STOP.findall(output)
+    if len(stops) != 1:
+        raise ValueError("missing or duplicate HALT record")
+    lines = [line for line in diagnostics.splitlines()
+             if line.startswith("P10PERF_")]
+    if len(lines) < 2 or lines[-1] != "P10PERF_KI_END_V1":
+        raise ValueError("missing or unavailable KI10 profile")
+    header = re.fullmatch(r"P10PERF_KI_V1 ([0-9a-f]{64})" +
+                          r" ([0-9]+)" * 6, lines[0])
+    if not header:
+        raise ValueError("invalid KI10 profile header")
+    model, *values = header.groups()
+    total, known, lo, hi, fetch_lo, fetch_hi = map(int, values)
+    counts = {}
+    for line in lines[1:-1]:
+        row = re.fullmatch(r"P10PERF_KI_OP_V1 ([0-7]{3})" +
+                           r" ([0-9]+)" * 4, line)
+        if not row:
+            raise ValueError("invalid KI10 opcode record")
+        op, *values = row.groups()
+        count, priced, lower, upper = map(int, values)
+        if (op in counts or not count or priced > count or
+                lower < priced or upper < lower or (not priced and upper)):
+            raise ValueError("invalid KI10 opcode totals")
+        counts[op] = {"intervals": count, "priced_intervals": priced,
+                      "execution_ns_min": lower, "execution_ns_max": upper}
+    if (sum(v["intervals"] for v in counts.values()) != total or
+            sum(v["priced_intervals"] for v in counts.values()) != known or
+            sum(v["execution_ns_min"] for v in counts.values()) != lo or
+            sum(v["execution_ns_max"] for v in counts.values()) != hi or
+            total + 1 != int(stops[0]) or
+            not (890 * bool(total) <= fetch_lo <= fetch_hi <= total * 890)):
+        raise ValueError("inconsistent KI10 profile totals")
+    return {"schema": "p10perf-ki10-v1", "model": model,
+            "configuration": "DEC-1982-ME10-MF10-conflict-free-core",
+            "intervals": total, "priced_intervals": known,
+            "unpriced_intervals": total - known, "complete": total == known,
+            "execution_ns_min": lo, "execution_ns_max": hi,
+            "fetch_ns_min": fetch_lo, "fetch_ns_max": fetch_hi,
+            **({"nominal_ns_min": lo + fetch_lo,
+                "nominal_ns_max": hi + fetch_hi} if total == known else {}),
+            "opcodes": counts, "terminal_instruction_excluded": True}
+
+
+# Only the explicit case classes supported by the KS10 observer.
+# The historical table is the sole source of cost values.
+KS10_CASES = frozenset((5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                       17, 18, 19, 21, 24, 25, 26, 38, 39, 40, 64, 65,
+                       95, 96, 99, 102, 117, 118, 119, 120))
+
+
+def read_ks10_report(text):
+    """Report DSKFA class matches, not a calibrated elapsed time."""
+    metadata, sep, body = text.partition("========== klh10 output ==========\n")
+    output, diag_sep, diagnostics = body.partition(
+        "========== backend diagnostics ==========\n")
+    required = ("machine=ks10", "emulator=klh10", "termination=HALT",
+                "rc=0", "result=PASS")
+    if not sep or not diag_sep or any(
+            metadata.splitlines().count(k) != 1 for k in required):
+        raise ValueError("not a successful KS10 KLH10 p10run report")
+    stops = STOP.findall(output)
+    if len(stops) != 1:
+        raise ValueError("missing or duplicate HALT record")
+    lines = [line for line in diagnostics.splitlines()
+             if line.startswith("P10PERF_")]
+    if len(lines) < 2 or lines[-1] != "P10PERF_KS_END_V1":
+        raise ValueError("missing or unavailable KS10 class profile")
+    header = re.fullmatch(r"P10PERF_KS_V1 ([0-9a-f]{64}) ([0-9]+)", lines[0])
+    if not header:
+        raise ValueError("invalid KS10 profile header")
+    model, total = header.groups()
+    total = int(total)
+    raw = reference_text("ks10")
+    table = {int(r["case"]): r for r in csv.DictReader(
+        io.StringIO("\n".join(line for line in raw.splitlines()
+                               if not line.startswith("#"))), delimiter="\t")}
+    cases, unknown = {}, {}
+    subtotal = 0
+    for line in lines[1:-1]:
+        case = re.fullmatch(r"P10PERF_KS_CASE_V1 ([0-9]+) ([0-9]+)", line)
+        op = re.fullmatch(r"P10PERF_KS_UNKNOWN_V1 ([0-7]{3}) ([0-9]+)", line)
+        if case:
+            key, count = map(int, case.groups())
+            if (key in cases or key not in KS10_CASES or key not in table or
+                    table[key]["status"] != "ok" or count <= 0):
+                raise ValueError("invalid KS10 reference case")
+            row = table[key]
+            ns = Decimal(row["dec_us"]) * 1000
+            if ns <= 0 or ns != int(ns):
+                raise ValueError("invalid KS10 reference time")
+            cost = int(ns) * count
+            cases[key] = {"operation": row["operation"], "intervals": count,
+                          "reference_ns": int(ns), "proxy_ns": cost}
+            subtotal += cost
+        elif op:
+            key, count = op.groups()
+            count = int(count)
+            if key in unknown or count <= 0:
+                raise ValueError("invalid KS10 unknown opcode")
+            unknown[key] = count
+        else:
+            raise ValueError("invalid KS10 profile record")
+    matched = sum(r["intervals"] for r in cases.values())
+    if matched + sum(unknown.values()) != total or total + 1 != int(stops[0]):
+        raise ValueError("inconsistent KS10 profile totals")
+    return {"schema": "p10perf-ks10-v1", "model": model,
+            "reference_sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(),
+            "intervals": total, "matched_intervals": matched,
+            "unmatched_intervals": total - matched,
+            "reference_proxy_subtotal_ns": subtotal,
+            "calibrated": False, "cases": cases, "unknown_opcodes": unknown,
+            "terminal_instruction_excluded": True}
+
+
+def report_ks10(profile):
+    print("KS10 DSKFA diagnostic class reference (not calibrated elapsed time)")
+    print("Matched instructions: %d / %d (HALT excluded)" %
+          (profile["matched_intervals"], profile["intervals"]))
+    print("Reference-cost proxy subtotal: %d ns" %
+          profile["reference_proxy_subtotal_ns"])
+    for case, row in sorted(profile["cases"].items()):
+        print("%3d %12d %12d  %s" %
+              (case, row["intervals"], row["proxy_ns"], row["operation"]))
+    if profile["unknown_opcodes"]:
+        print("Unmatched opcodes:")
+        for op, count in sorted(profile["unknown_opcodes"].items()):
+            print("%s %12d" % (op, count))
+    print("Diagnostic fixture/cache equivalence not established; no speed comparison.")
+
+
+def report_ki10(profile):
+    print("KI10 nominal model: " + profile["configuration"])
+    print("Priced instructions: %d / %d (HALT excluded)" %
+          (profile["priced_intervals"], profile["intervals"]))
+    print("Execution %s: %d..%d ns (instruction fetch excluded)" %
+          ("total" if profile["complete"] else "priced subtotal ONLY",
+           profile["execution_ns_min"], profile["execution_ns_max"]))
+    if profile["complete"]:
+        print("Residual instruction fetch allowance: %d..%d ns" %
+              (profile["fetch_ns_min"], profile["fetch_ns_max"]))
+        print("Nominal model interval: %d..%d ns (not measured physical time)" %
+              (profile["nominal_ns_min"], profile["nominal_ns_max"]))
+    print("Opcode   Instructions      Priced  Execution ns min..max")
+    for op, row in sorted(profile["opcodes"].items()):
+        print("%s %14d %11d %11d..%d" %
+              (op, row["intervals"], row["priced_intervals"],
+               row["execution_ns_min"], row["execution_ns_max"]))
+
+
+def report_ka10(profile):
+    print("KA10 nominal model: " + profile["configuration"])
+    print("Priced instructions: %d / %d (HALT excluded)" %
+          (profile["priced_intervals"], profile["intervals"]))
+    print("Nominal %s: %d ns (not measured physical time)" %
+          ("total" if profile["complete"] else "priced subtotal ONLY",
+           profile["nominal_ns"]))
+    if "backend_extra_steps" in profile:
+        print("Extra backend steps: %d indirect, %d byte phase, %d BLT repeat" %
+              (profile["indirect_decode_steps"], profile["byte_phase_steps"],
+               profile["blt_repeat_steps"]))
+    print("Opcode   Instructions      Priced  Nominal ns")
+    for op, row in sorted(profile["opcodes"].items()):
+        print("%s %14d %11d %11d" %
+              (op, row["intervals"], row["priced_intervals"], row["nominal_ns"]))
+
+
+
+def report(profile):
+    if profile["schema"] == "p10perf-ks10-v1":
+        return report_ks10(profile)
+    if profile["schema"] == "p10perf-ki10-v1":
+        return report_ki10(profile)
+    if profile["schema"].startswith("p10perf-ka10-v"):
+        return report_ka10(profile)
+    print("Completed outer intervals: %d" % profile["intervals"])
+    print("Logical pulse-delay ticks: %d (not physical time)" % profile["ticks"])
+    print("Opcode   Intervals       Ticks")
+    for op, row in sorted(profile["opcodes"].items(),
+                          key=lambda x: (-x[1]["ticks"], x[0])):
+        print("%s %13d %11d" % (op, row["intervals"], row["ticks"]))
+    if "memory_requests" in profile:
+        print("Memory request pulses (not physical memory-cycle time):")
+        for key in MEMORY_KEYS:
+            print("  %-16s %d" % (key, profile["memory_requests"][key]))
+        print("Nominal Type 166 memory service demand: %d ns" %
+              profile["nominal_memory_service_ns"])
+        print("Reference only: 10 ft bus, no relocation or contention; "
+              "not elapsed program time.")
+    if profile.get("stack_status") == "measured":
+        print("Observed AC17 stack high-water: %d / %d reserved words" %
+              (profile["peak_stack_words"], profile["stack_capacity_words"]))
+    elif "stack_status" in profile:
+        print("AC17 stack high-water: unavailable (unrecognized or invalid ABI stack)")
+    print("Terminal instruction excluded; XCT charged to outer instruction.")
+
+
+def compare(old, new, threshold):
+    if any(p["schema"] == "p10perf-ks10-v1" for p in (old, new)):
+        raise ValueError("KS10 reference proxy is not a calibrated comparison model")
+    if (old["schema"] == "p10perf-ki10-v1" or
+            new["schema"] == "p10perf-ki10-v1"):
+        if old["schema"] != new["schema"] or old["model"] != new["model"]:
+            raise ValueError("different model identifiers")
+        if not old["complete"] or not new["complete"]:
+            raise ValueError("KI10 comparison requires complete timing coverage")
+        if old["nominal_ns_min"] <= 0:
+            raise ValueError("baseline contains no priced instructions")
+        # Independent conservative intervals: no claim of equivalence
+        # merely because modeled bounds coincide.
+        lo = Decimal(new["nominal_ns_min"] - old["nominal_ns_max"]) * 100 / old["nominal_ns_max"]
+        hi = Decimal(new["nominal_ns_max"] - old["nominal_ns_min"]) * 100 / old["nominal_ns_min"]
+        print("KI10 nominal change interval: %+.4f%% .. %+.4f%%" % (lo, hi))
+        if hi <= threshold:
+            return 0
+        if lo > threshold:
+            return 1
+        raise ValueError("KI10 comparison inconclusive at requested threshold")
+    if (old["schema"].startswith("p10perf-ka10-v") or
+            new["schema"].startswith("p10perf-ka10-v")):
+        if old["schema"] != new["schema"] or old["model"] != new["model"]:
+            raise ValueError("different model identifiers")
+        if not old["complete"] or not new["complete"]:
+            raise ValueError("KA10 comparison requires complete timing coverage")
+        if old["nominal_ns"] <= 0:
+            raise ValueError("baseline contains no priced instructions")
+        delta = Decimal(new["nominal_ns"] - old["nominal_ns"]) * 100 / old["nominal_ns"]
+        print("KA10 nominal ns: %d -> %d (%+.4f%%)" %
+              (old["nominal_ns"], new["nominal_ns"], delta))
+        return int(delta > threshold)
+    if old["model"] != new["model"]:
+        raise ValueError("different model identifiers")
+    if old["ticks"] <= 0:
+        raise ValueError("baseline contains no complete intervals")
+    print("Completed intervals: %d -> %d" %
+          (old["intervals"], new["intervals"]))
+    delta = Decimal(new["ticks"] - old["ticks"]) * 100 / old["ticks"]
+    print("Logical ticks: %d -> %d (%+.4f%%)" %
+          (old["ticks"], new["ticks"], delta))
+    if "memory_requests" in old and "memory_requests" in new:
+        for key in MEMORY_KEYS:
+            print("%s requests: %d -> %d" %
+                  (key, old["memory_requests"][key],
+                   new["memory_requests"][key]))
+        print("Nominal memory service demand (ns, not elapsed time): %d -> %d" %
+              (old["nominal_memory_service_ns"],
+               new["nominal_memory_service_ns"]))
+    if old.get("stack_status") == new.get("stack_status") == "measured":
+        print("Observed peak stack words: %d -> %d" %
+              (old["peak_stack_words"], new["peak_stack_words"]))
+    # The caller asserts workload/oracle equivalence. Equal timing passes.
+    return int(delta > threshold)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    view = sub.add_parser("report")
+    view.add_argument("report")
+    view.add_argument("--json", action="store_true")
+    diff = sub.add_parser("compare")
+    diff.add_argument("baseline")
+    diff.add_argument("candidate")
+    diff.add_argument("--same-workload", action="store_true",
+                      help="assert independently checked equivalent workloads")
+    diff.add_argument("--max-regression-pct", type=Decimal, default=Decimal(0))
+    ref = sub.add_parser("reference", help="historical timing reference TSV, not a runtime model")
+    ref.add_argument("--machine", choices=REFERENCE_MACHINES, default="pdp6")
+    sub.add_parser("memory-reference",
+                   help="DEC F-67 Type 162/161C memory access times (ns)")
+    args = parser.parse_args()
+    try:
+        if args.command == "reference":
+            sys.stdout.write(reference_text(args.machine))
+            return 0
+        if args.command == "memory-reference":
+            print("request\tmemory_response_ns\ttype166_service_ns")
+            for key, values in MEMORY_REFERENCE.items():
+                print("%s\t%d\t%d" % (key, *values))
+            return 0
+        if args.command == "report":
+            value = read_report(args.report)
+            if args.json:
+                print(json.dumps(value, indent=2, sort_keys=True))
+            else:
+                report(value)
+            return 0
+        if not args.same_workload:
+            raise ValueError("comparison requires --same-workload")
+        if not args.max_regression_pct.is_finite() or args.max_regression_pct < 0:
+            raise ValueError("invalid regression threshold")
+        return compare(read_report(args.baseline), read_report(args.candidate),
+                       args.max_regression_pct)
+    except (OSError, ValueError) as exc:
+        parser.exit(2, "p10perf: %s\n" % exc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
