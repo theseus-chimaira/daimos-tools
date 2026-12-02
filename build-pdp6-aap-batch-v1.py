@@ -35,7 +35,10 @@ for path in [build / 'apr-batch-core-v1.c',
              source / 'tools/pdp6common.c'] + sorted((source / 'emu').glob('*.h')):
     model.update(path.read_bytes())
 model_id = model.hexdigest()
-cmd = cc + ['-DP10PERF_MODEL_ID=\"' + model_id + '\"', '-std=c99', '-D_DEFAULT_SOURCE', '-O2', '-Wno-parentheses',
+model.update(b"\0interleave-all-pairs-v1")
+interleave_id = model.hexdigest()
+cmd = cc + ['-DP10PERF_MODEL_ID=\"' + model_id + '\"',
+            '-DP10PERF_INTERLEAVE_ID=\"' + interleave_id + '\"', '-std=c99', '-D_DEFAULT_SOURCE', '-O2', '-Wno-parentheses',
             '-ffunction-sections', '-fdata-sections', '-I' + str(build),
             '-I' + str(source / 'emu'), '-I' + str(here),
             str(here / 'pdp6-aap-batch-v1.c'), str(source / 'emu/mem.c'),

@@ -29,6 +29,7 @@ struct perf_profile {
     int started, op, invalid, extended;
 };
 static struct perf_profile *perf;
+static const char *perf_model = P10PERF_MODEL_ID;
 
 static void perf_pulse(Apr *apr, Pulse *p)
 {
@@ -90,7 +91,7 @@ static void perf_finish(const char *reason)
     } else {
         /* HALT is deliberately excluded: it has no next IT0. */
         fprintf(stderr, "P10PERF_V%d %s %llu %llu\n",
-                q->extended ? 2 : 1, P10PERF_MODEL_ID, (unsigned long long)q->intervals,
+                q->extended ? 2 : 1, perf_model, (unsigned long long)q->intervals,
                 (unsigned long long)q->ticks);
         for (i = 0; i < 512; ++i)
             if (q->opcode[i].count)
@@ -237,6 +238,7 @@ int threadmain(int argc, char **argv)
     Apr *apr;
     Mem *core, *fast;
     unsigned int bank, startup = 0;
+    const char *interleave = getenv("P10_AAP_INTERLEAVE_V1");
     const struct p10batch_ops ops = { deposit, execute, examine };
     if (argc != 2) {
         fprintf(stderr, "usage: %s <request-path>\n", argv[0]);
@@ -250,6 +252,11 @@ int threadmain(int argc, char **argv)
         core = makecoremem("/dev/null", 040000);
         core->poweron(core);
         attachmem(core, 0, &apr->membus, bank);
+    }
+    if (interleave && strcmp(interleave, "0")) {
+        if (strcmp(interleave, "1") || !interleavemem(&apr->membus, 0377))
+            err("AAP batch: invalid P10_AAP_INTERLEAVE_V1 (use 0 or 1)");
+        perf_model = P10PERF_INTERLEAVE_ID;
     }
     fast = makefastmem(0);
     fast->poweron(fast);
