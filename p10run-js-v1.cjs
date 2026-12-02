@@ -46,7 +46,12 @@ function loadAbsolute(context, filename, base, entry) {
 // These adapters expose memory and bounded execution, not a second CPU.
 function ki10(root) {
     const {createMachine} = require(path.join(root, "node.js"));
-    const machine = createMachine({console: {log: () => {}}});
+    const profile = process.env.P10PERF_KI_V1 === "1" ?
+        require("./p10perf-ki10-v1.cjs").create([__filename,
+            ...["node.js", "pdp10.js", "fpp10.js", "io.js", "boot.js"].map(
+                name => path.join(root, name))]) : null;
+    const machine = createMachine({console: {log: () => {}},
+        instructionObserver: profile ? profile.observer : null});
     const c = machine.context;
     // The interactive core preloads BOOTS. A bare-metal run starts with
     // fresh, zeroed core and reset registers, just like the SIMH test.
@@ -59,6 +64,7 @@ function ki10(root) {
         pc() { return c.CPU.PC; },
         atLowCore() { return c.CPU.PC === 0o20; },
         step() { c.executeCycle(); return c.CPU.halt ? "HALT" : null; },
+        finishProfile: profile ? profile.finish : null,
         close() { machine.close(); }
     };
 }
