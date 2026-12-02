@@ -199,7 +199,7 @@ install-built-v1:
 	install -m 644 p10perf-ka10-v2.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-v2.cjs"
 	install -m 644 p10perf-ka10-float-v1.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-float-v1.cjs"
 	install -m 644 p10perf-ki10-v1.cjs "${DESTDIR}${BINDIR}/p10perf-ki10-v1.cjs"
-	install -m 755 p10perf-v8.py "${DESTDIR}${BINDIR}/p10perf"
+	install -m 755 p10perf-v9.py "${DESTDIR}${BINDIR}/p10perf"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference-v1"
 	install -m 644 p10perf-reference-v1/*-v1.tsv "${DESTDIR}${DATADIR}/p10perf-reference-v1/"
 	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
@@ -219,7 +219,7 @@ uninstall:
 	else \
 	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1 p10perf-ka10-v1.cjs p10perf-ka10-v2.cjs p10perf-ka10-float-v1.cjs p10perf-ki10-v1.cjs p10perf; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
 	fi
-	for f in pdp6 ka10 ki10 kl10 ks10; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference-v1/$$f-v1.tsv"; done
+	for f in pdp6 ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference-v1/$$f-v1.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
 	@if [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
 	    rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"; \
