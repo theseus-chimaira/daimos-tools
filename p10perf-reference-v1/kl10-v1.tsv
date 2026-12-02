@@ -1,0 +1,14 @@
+# source=https://bitsavers.computerhistory.org/pdf/datapro/datapro_reports_70s-90s/DEC/70C-384-01_7809_DECsystem-10.pdf
+# kind=secondary published class timings; systems 1080/1088/1090/1099; not distinguished by KL10 model
+# conditions=direct unindexed addressing; excludes multiprogramming effects; cache state not specified
+# units=us; printed 70C-384-01d
+kind	operation	time_us	page
+class	fixed point add/subtract	0.52	70C-384-01d
+class	fixed point multiply	2.4	70C-384-01d
+class	single precision floating add/subtract	1.8	70C-384-01d
+class	double precision floating add/subtract	2.2	70C-384-01d
+class	double precision floating multiply	4.8	70C-384-01d
+class	double precision floating divide	10.2	70C-384-01d
+class	increment and move byte	1.4	70C-384-01d
+class	move from memory	0.48	70C-384-01d
+class	unconditional jump	0.36	70C-384-01d

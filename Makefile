@@ -196,7 +196,9 @@ install-built-v1:
 	    fi; \
 	done
 	install -m 755 p10run-js-v1.cjs "${DESTDIR}${BINDIR}/p10run-js-v1"
-	install -m 755 p10perf-v3.py "${DESTDIR}${BINDIR}/p10perf"
+	install -m 755 p10perf-v4.py "${DESTDIR}${BINDIR}/p10perf"
+	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference-v1"
+	install -m 644 p10perf-reference-v1/*-v1.tsv "${DESTDIR}${DATADIR}/p10perf-reference-v1/"
 	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
@@ -214,6 +216,7 @@ uninstall:
 	else \
 	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js-v1 p10perf; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
 	fi
+	for f in pdp6 ka10 ki10 kl10 ks10; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference-v1/$$f-v1.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
 	@if [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt" ]; then \
 	    rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"; \

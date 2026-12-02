@@ -1,0 +1,118 @@
+# source=https://bitsavers.trailing-edge.com/pdf/dec/pdp10/TOPS10_softwareNotebooks/vol05/AA-H391A-TK_DECsystem-10_DECSYSTEM-20_Processor_Reference_Jun1982.pdf
+# source_1968=https://bitsavers.trailing-edge.com/pdf/dec/pdp10/KA10/DEC-10-HGAA-D_PDP-10_System_Reference_Manual_196805.pdf
+# kind=1982 partial execution-stage chart and 1968 selected whole-instruction published timings
+# n=leading zero count modulo 18 for JFFO; shift count for shifts; transition count for multiply
+# units=us; D pages are 1982; execute rows exclude fetch/address/memory phases
+# 2-* pages are 1968; same 1.00 us core for instruction and E, fast ACs, direct unindexed; user includes relocation
+# published_average_* values are operand-dependent multiply averages, not exact fixture timings
+kind	operation	time_us	page
+execute	MOVE MOVS EXCH JFCL JRST JSP XCT UUO	0.27	D-13
+execute	ANDCA ANDCB ORCA ORCB HLR HLRI HRL HRLI JSR JSA JRA	0.62	D-13
+execute	MOVN MOVM ADD SUB AOBJP AOBJN CAM CAI SKIP JUMP AOJ AOS SOJ SOS	0.45	D-13
+execute	PUSH PUSHJ POP POPJ DFN	0.80	D-13
+execute	JFFO	0.80+0.19*n	D-13
+execute	IBP	0.38	D-13
+correction	IBP word boundary overflow	+0.26	D-13
+execute	shift left	0.39+0.15*n	D-13
+execute	shift right	0.23+0.15*n	D-13
+execute	MUL	6.02+0.13*n	D-13
+execute	IMUL	6.34+0.13*n	D-13
+execute	FMP	6.39+0.13*n	D-13
+execute	DIV IDIV	13.78	D-13
+execute	FAD UFA base	2.38	D-13
+execute	FDVR FDV except FDVL	12.00	D-13
+correction	1968 reference manual correction	+0.06	D-11
+correction	1968 reference per operand read	+0.03	D-11
+correction	1968 reference no memory write	+0.03	D-11
+published_exec	MOVE	2.21	2-11
+published_user	MOVE	2.43	2-11
+published_exec	MOVEI	1.36	2-11
+published_user	MOVEI	1.47	2-11
+published_exec	MOVEM	2.47	2-11
+published_user	MOVEM	2.58	2-11
+published_exec	MOVES	2.76	2-11
+published_user	MOVES	2.87	2-11
+published_exec	MOVS	2.21	2-11
+published_user	MOVS	2.43	2-11
+published_exec	MOVSI	1.36	2-11
+published_user	MOVSI	1.47	2-11
+published_exec	MOVSM	2.47	2-11
+published_user	MOVSM	2.58	2-11
+published_exec	MOVSS	2.76	2-11
+published_user	MOVSS	2.87	2-11
+published_exec	MOVN	2.39	2-12
+published_user	MOVN	2.61	2-12
+published_exec	MOVNI	1.54	2-12
+published_user	MOVNI	1.65	2-12
+published_exec	MOVNM	2.65	2-12
+published_user	MOVNM	2.76	2-12
+published_exec	MOVNS	2.94	2-12
+published_user	MOVNS	3.05	2-12
+published_exec	MOVM	2.39	2-12
+published_user	MOVM	2.61	2-12
+published_exec	MOVMI	1.54	2-12
+published_user	MOVMI	1.65	2-12
+published_exec	MOVMM	2.65	2-12
+published_user	MOVMM	2.76	2-12
+published_exec	MOVMS	2.94	2-12
+published_user	MOVMS	3.05	2-12
+published_exec	PUSH	3.85	2-13
+published_user	PUSH	4.07	2-13
+published_exec	POP	3.93	2-13
+published_user	POP	4.15	2-13
+published_exec	ADD	2.53	2-27
+published_user	ADD	2.75	2-27
+published_exec	ADDI	1.68	2-27
+published_user	ADDI	1.79	2-27
+published_exec	ADDM	3.08	2-27
+published_user	ADDM	3.19	2-27
+published_exec	ADDB	3.08	2-27
+published_user	ADDB	3.19	2-27
+published_exec	SUB	2.53	2-28
+published_user	SUB	2.75	2-28
+published_exec	SUBI	1.68	2-28
+published_user	SUBI	1.79	2-28
+published_exec	SUBM	3.08	2-28
+published_user	SUBM	3.19	2-28
+published_exec	SUBB	3.08	2-28
+published_user	SUBB	3.19	2-28
+published_average_exec	MUL	10.60	2-28
+published_average_user	MUL	10.82	2-28
+published_average_exec	MULI	8.58	2-28
+published_average_user	MULI	8.69	2-28
+published_average_exec	MULM	11.41	2-28
+published_average_user	MULM	11.63	2-28
+published_average_exec	MULB	11.41	2-28
+published_average_user	MULB	11.63	2-28
+published_average_exec	IMUL	9.59	2-29
+published_average_user	IMUL	9.81	2-29
+published_average_exec	IMULI	8.09	2-29
+published_average_user	IMULI	8.20	2-29
+published_average_exec	IMULM	10.56	2-29
+published_average_user	IMULM	10.78	2-29
+published_average_exec	IMULB	10.56	2-29
+published_average_user	IMULB	10.78	2-29
+published_exec	DIV	16.2	2-29
+published_user	DIV	16.4	2-29
+published_exec	DIVI	15.4	2-29
+published_user	DIVI	15.5	2-29
+published_exec	DIVM	17.1	2-29
+published_user	DIVM	17.3	2-29
+published_exec	DIVB	17.1	2-29
+published_user	DIVB	17.3	2-29
+published_exec	IDIV	16.5	2-30
+published_user	IDIV	16.7	2-30
+published_exec	IDIVI	15.7	2-30
+published_user	IDIVI	15.8	2-30
+published_exec	IDIVM	17.4	2-30
+published_user	IDIVM	17.6	2-30
+published_exec	IDIVB	17.4	2-30
+published_user	IDIVB	17.6	2-30
+published_exec	EQV	2.35	2-23
+published_user	EQV	2.57	2-23
+published_exec	EQVI	1.50	2-23
+published_user	EQVI	1.61	2-23
+published_exec	EQVM	2.90	2-23
+published_user	EQVM	3.01	2-23
+published_exec	EQVB	2.90	2-23
+published_user	EQVB	3.01	2-23

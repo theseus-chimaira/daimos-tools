@@ -1,0 +1,205 @@
+# source=https://bitsavers.trailing-edge.com/pdf/dec/pdp10/TOPS10_softwareNotebooks/vol05/AA-H391A-TK_DECsystem-10_DECSYSTEM-20_Processor_Reference_Jun1982.pdf
+# kind=calculated processor execution times; printed D-5--D-7; excludes overlapped 0.89 us instruction fetch
+# conditions=direct unindexed; ME10/MF10 1 us core; no memory conflicts; DFN/UFA use E=A+1
+# units=us; ranges and alternative values as printed; correction rows are not instruction costs
+kind	operation	time_us	page
+instruction	EXCH	1.61	D-6
+instruction	BLT startup	1.35	D-6
+per_word	BLT memory to memory	1.59	D-6
+per_word	BLT AC to memory	1.21	D-6
+per_word	BLT memory to AC	1.42	D-6
+instruction	MOVE MOVS	1.26	D-6
+instruction	MOVEI MOVSI	0.45	D-6
+instruction	MOVEM MOVSM	1.06	D-6
+instruction	MOVES MOVSS	1.61	D-6
+instruction	MOVN MOVM	1.32	D-6
+instruction	MOVNI MOVMI	0.51	D-6
+instruction	MOVNM MOVMM	1.12	D-6
+instruction	MOVNS MOVMS	1.67	D-6
+class	halfword basic	1.26	D-6
+class	halfword immediate	0.45	D-6
+class	halfword memory no action	1.72	D-6
+class	halfword memory some action	1.06	D-6
+class	halfword self	1.61	D-6
+instruction	IBP	1.90	D-6
+instruction	LDB	2.87-6.72	D-6
+instruction	DPB	3.12-4.99	D-6
+instruction	ILDB	3.54-7.39	D-6
+instruction	IDPB	3.80-5.67	D-6
+instruction	PUSH	1.94	D-6
+instruction	POP	2.16	D-6
+instruction	PUSHJ	1.12	D-6
+instruction	POPJ	1.43	D-6
+instruction	AOBJP AOBJN	0.57	D-6
+class	CAI	0.62	D-6
+class	CAM	1.43	D-6
+class	JUMP	0.56	D-6
+class	AOJ SOJ	0.62	D-6
+class	SKIP	1.37	D-6
+class	AOS SOS	1.78	D-6
+instruction	BLKO	1.51+DATAO	D-6
+instruction	BLKI	1.51+DATAI	D-6
+instruction	DATAO fast/slow	3.13,4.12	D-6
+instruction	DATAI CONI fast/slow	2.05,3.37	D-6
+instruction	CONO fast/slow	2.32,3.31	D-6
+instruction	CONSO CONSZ fast/slow	1.55,2.87	D-6
+instruction	JSR	0.95	D-6
+instruction	JSP	0.45	D-6
+instruction	JRST JEN PORTAL	0.34	D-6
+instruction	JRSTF	0.45	D-6
+instruction	JSA	1.06	D-6
+instruction	JRA	1.59	D-6
+instruction	JFCL	0.34	D-6
+instruction	JFFO	0.79-2.66	D-6
+instruction	XCT	0.34	D-6
+instruction	LUUO	1.06	D-6
+instruction	MUUO	2.83	D-6
+instruction	MAP	0.60	D-6
+instruction	ADD SUB	1.32	D-7
+instruction	ADDI SUBI	0.51	D-7
+instruction	ADDM SUBM ADDB SUBB	1.67	D-7
+instruction	MUL	3.63-7.14	D-7
+instruction	MULI	2.82-6.33	D-7
+instruction	MULM	3.76-7.27	D-7
+instruction	MULB	3.87-7.38	D-7
+instruction	IMUL	3.47-6.38	D-7
+instruction	IMULI	2.66-5.57	D-7
+instruction	IMULM IMULB	3.82-6.73	D-7
+instruction	DIV	8.10-8.51	D-7
+instruction	DIVI	7.29-7.70	D-7
+instruction	DIVM	8.23-8.64	D-7
+instruction	DIVB	8.34-8.75	D-7
+instruction	IDIV	8.16-8.45	D-7
+instruction	IDIVI	7.35-7.64	D-7
+instruction	IDIVM	8.29-8.58	D-7
+instruction	IDIVB	8.40-8.69	D-7
+exception	integer no divide immediate	0.90-1.08	D-7
+exception	integer no divide other	1.71-1.89	D-7
+class	shift left	1.14-5.10	D-7
+class	shift right	1.19-3.17	D-7
+class	shift left long	1.14-9.06	D-7
+class	shift right long	1.19-5.15	D-7
+instruction	FAD	2.45-6.20	D-7
+instruction	FADL	2.79-6.54	D-7
+instruction	FADM FADB	2.80-6.55	D-7
+instruction	FADR	2.45-6.26	D-7
+instruction	FADRI	1.75-5.56	D-7
+instruction	FADRM FADRB	2.80-6.61	D-7
+instruction	FSB	2.62-6.37	D-7
+instruction	FSBL	2.96-6.71	D-7
+instruction	FSBM FSBB	2.97-6.73	D-7
+instruction	FSBR	2.62-6.43	D-7
+instruction	FSBRI	1.98-5.79	D-7
+instruction	FSBRM FSBRB	2.98-6.79	D-7
+instruction	FMP	3.65-4.83	D-7
+instruction	FMPL	3.99-5.17	D-7
+instruction	FMPM FMPB	4.00-5.18	D-7
+instruction	FMPR	3.65-4.89	D-7
+instruction	FMPRI	2.95-3.59	D-7
+instruction	FMPRM FMPRB	4.00-5.24	D-7
+instruction	DFN	1.50	D-7
+instruction	UFA	1.91-3.86	D-7
+instruction	FSC	1.02,1.19	D-7
+instruction	FIX FIXR	1.72-3.31	D-7
+instruction	FLTR	2.10-6.07	D-7
+instruction	FDV	7.12-7.75	D-7
+instruction	FDVL	7.77-8.52	D-7
+instruction	FDVM FDVB	7.47-8.10	D-7
+instruction	FDVR	7.49-7.95	D-7
+instruction	FDVRI	6.79-7.25	D-7
+instruction	FDVRM FDVRB	7.84-8.30	D-7
+exception	FDVL no divide	2.11,2.29	D-7
+exception	FDVRI no divide	1.24,1.30	D-7
+exception	other floating no divide	1.94,2.00	D-7
+instruction	DFAD	2.59-7.00	D-7
+instruction	DFSB	2.59-7.19	D-7
+instruction	DFMP	6.89-10.59	D-7
+instruction	DFDV	14.88-15.24	D-7
+exception	DFDV no divide	2.62,2.70	D-7
+instruction	DMOVE	1.73	D-7
+instruction	DMOVEM	1.85	D-7
+instruction	DMOVN	2.07,2.13	D-7
+instruction	DMOVNM	2.31	D-7
+correction	indexing	+0.06	D-5
+correction	indirect cycle without index	+1.02	D-5
+correction	indirect cycle with index	+1.08	D-5
+correction	final index JRA POP POPJ	+0.12	D-5
+correction	final index no operand fetch	+0.11	D-5
+correction	fast memory result instead of core	-0.08	D-5
+correction	fast memory result plus second AC	+0.03	D-5
+correction	page refill cycle	+1.11	D-5
+correction	page check PXCT console interrupt	+0.09	D-5
+correction	parity stop per read access	+0.20	D-5
+instruction	TLN	0.45	D-6
+instruction	TLNE	0.62	D-6
+instruction	TLNA	0.56	D-6
+instruction	TLNN	0.62	D-6
+instruction	TLZ	0.56	D-6
+instruction	TLZE	0.73	D-6
+instruction	TLZA	0.67	D-6
+instruction	TLZN	0.73	D-6
+instruction	TLC	0.56	D-6
+instruction	TLCE	0.73	D-6
+instruction	TLCA	0.67	D-6
+instruction	TLCN	0.73	D-6
+instruction	TLO	0.67	D-6
+instruction	TLOE	0.73	D-6
+instruction	TLOA	0.67	D-6
+instruction	TLON	0.73	D-6
+instruction	TRN	0.34	D-6
+instruction	TRNE	0.51	D-6
+instruction	TRNA	0.45	D-6
+instruction	TRNN	0.51	D-6
+instruction	TRZ	0.45	D-6
+instruction	TRZE	0.62	D-6
+instruction	TRZA	0.56	D-6
+instruction	TRZN	0.62	D-6
+instruction	TRC	0.45	D-6
+instruction	TRCE	0.62	D-6
+instruction	TRCA	0.56	D-6
+instruction	TRCN	0.62	D-6
+instruction	TRO	0.56	D-6
+instruction	TROE	0.62	D-6
+instruction	TROA	0.56	D-6
+instruction	TRON	0.62	D-6
+instruction	TDN	1.15	D-6
+instruction	TDNE	1.32	D-6
+instruction	TDNA	1.26	D-6
+instruction	TDNN	1.32	D-6
+instruction	TDZ	1.26	D-6
+instruction	TDZE	1.43	D-6
+instruction	TDZA	1.37	D-6
+instruction	TDZN	1.43	D-6
+instruction	TDC	1.26	D-6
+instruction	TDCE	1.43	D-6
+instruction	TDCA	1.37	D-6
+instruction	TDCN	1.43	D-6
+instruction	TDO	1.32	D-6
+instruction	TDOE	1.43	D-6
+instruction	TDOA	1.37	D-6
+instruction	TDON	1.43	D-6
+instruction	TSN	1.26	D-6
+instruction	TSNE	1.43	D-6
+instruction	TSNA	1.37	D-6
+instruction	TSNN	1.43	D-6
+instruction	TSZ	1.37	D-6
+instruction	TSZE	1.54	D-6
+instruction	TSZA	1.48	D-6
+instruction	TSZN	1.54	D-6
+instruction	TSC	1.37	D-6
+instruction	TSCE	1.54	D-6
+instruction	TSCA	1.48	D-6
+instruction	TSCN	1.54	D-6
+instruction	TSO	1.48	D-6
+instruction	TSOE	1.54	D-6
+instruction	TSOA	1.48	D-6
+instruction	TSON	1.54	D-6
+class	SETZ SETO SETA SETCA (basic)	0.45	D-7
+class	SETZ SETO SETA SETCA (immediate)	0.45	D-7
+class	SETZ SETO SETA SETCA (memory/both)	0.95	D-7
+class	AND ANDCA ANDCM ANDCB SETM SETCM XOR EQV (basic)	1.26	D-7
+class	AND ANDCA ANDCM ANDCB SETM SETCM XOR EQV (immediate)	0.45	D-7
+class	AND ANDCA ANDCM ANDCB SETM SETCM XOR EQV (memory/both)	1.61	D-7
+class	IOR ORCA ORCM ORCB (basic)	1.37	D-7
+class	IOR ORCA ORCM ORCB (immediate)	0.56	D-7
+class	IOR ORCA ORCM ORCB (memory/both)	1.72	D-7
