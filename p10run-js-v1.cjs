@@ -85,7 +85,7 @@ async function ka10(root) {
     if (!bus.addMemory(0, half, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
     cpu.reset();
     const finishProfile = process.env.P10PERF_KA_V1 === "1" ?
-        require("./p10perf-ka10-v4.cjs").attach(cpu, PDP10,
+        require("./p10perf-ka10-v5.cjs").attach(cpu, PDP10,
             [__filename, ...["cpustate", "cpuops", "defines"].map(
                 name => path.join(modules, name + ".js"))]) : null;
     let reason = null;
