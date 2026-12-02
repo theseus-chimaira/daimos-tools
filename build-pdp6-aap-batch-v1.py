@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compile an isolated AAP pulse simulator; never modify its source checkout."""
 import os
+import hashlib
 import pathlib
 import re
 import shlex
@@ -25,7 +26,16 @@ assert core.count(anchor) == 1, 'AAP state-commit source changed'
 core = core.replace(anchor, 'batch_done:\n' + anchor)
 (build / 'apr-batch-core-v1.c').write_text(core)
 cc = shlex.split(os.environ.get('CC', 'cc'))
-cmd = cc + ['-std=c99', '-D_DEFAULT_SOURCE', '-O2', '-Wno-parentheses',
+# Bind comparisons to the actual adapter, generated CPU core and source
+# inputs, not merely a Git revision which might hide a dirty checkout.
+model = hashlib.sha256()
+for path in [build / 'apr-batch-core-v1.c',
+             here / 'pdp6-aap-batch-v1.c', here / 'p10run-batch-v1.h',
+             source / 'emu/mem.c', source / 'emu/threading.c',
+             source / 'tools/pdp6common.c'] + sorted((source / 'emu').glob('*.h')):
+    model.update(path.read_bytes())
+model_id = model.hexdigest()
+cmd = cc + ['-DP10PERF_MODEL_ID=\"' + model_id + '\"', '-std=c99', '-D_DEFAULT_SOURCE', '-O2', '-Wno-parentheses',
             '-ffunction-sections', '-fdata-sections', '-I' + str(build),
             '-I' + str(source / 'emu'), '-I' + str(here),
             str(here / 'pdp6-aap-batch-v1.c'), str(source / 'emu/mem.c'),

@@ -8,10 +8,106 @@ static int batch_pulse(Apr *, Pulse *);
 FILE *debugfp;
 int dotrace;
 Channel *rtcchan;
-static unsigned long used, limit, pulse_count;
+static unsigned long used, limit, pulse_count, blt_words;
 static const char *stop_reason;
 static int active, program_halt;
 static unsigned long stopped_pc;
+
+/* Optional bounded-memory accounting of complete outer IT0 intervals.
+ * Scheduler delays are logical units, not calibrated physical time.
+ * XCT and continuation pulses belong to their outer instruction.
+ * Allocate only for an explicitly requested profile. */
+struct perf_bucket {
+    uint64_t count, ticks;
+};
+struct perf_profile {
+    uint64_t start, intervals, ticks;
+    struct perf_bucket opcode[512];
+    /* Fast/core x read/write/read-modify-write request pulses.
+     * Pending counts are committed only at the next outer IT0. */
+    uint64_t memory[6], pending_memory[6];
+    int started, op, invalid, extended;
+};
+static struct perf_profile *perf;
+
+static void perf_pulse(Apr *apr, Pulse *p)
+{
+    struct perf_profile *q = perf;
+    /* The observer runs before dispatch; use the core's event timestamp. */
+    uint64_t delay = (uint64_t)apr->pulse->t;
+    uint64_t now = apr->pulse_clock + delay;
+    if (apr->pulse->t < 0 || now < apr->pulse_clock) {
+        q->invalid = 1;
+        return;
+    }
+    if (p == &iat0 || apr->pi_cyc)
+        q->invalid = 1;
+    if (p == &it0) {
+        if (q->started) {
+            uint64_t ticks = now - q->start;
+            if (q->op < 0 || !ticks) {
+                q->invalid = 1;
+            } else {
+                ++q->intervals;
+                q->ticks += ticks;
+                ++q->opcode[q->op].count;
+                q->opcode[q->op].ticks += ticks;
+                if (q->extended) {
+                    unsigned int i;
+                    for (i = 0; i < 6; ++i)
+                        q->memory[i] += q->pending_memory[i];
+                }
+            }
+        }
+        q->started = 1;
+        q->start = now;
+        q->op = -1;
+        if (q->extended)
+            memset(q->pending_memory, 0, sizeof(q->pending_memory));
+    }
+    if (q->extended && p == &mc_rq_1) {
+        unsigned int mode = apr->mc_rd ? (apr->mc_wr ? 2 : 0) : 1;
+        unsigned int bank = (apr->membus.c12 & MEMBUS_MA_FMC_SEL1) ? 0 : 3;
+        if (!q->started || (!apr->mc_rd && !apr->mc_wr))
+            q->invalid = 1;
+        else
+            ++q->pending_memory[bank + mode];
+    }
+    if (p == &et0a) {
+        if (apr->ex_ir_uuo || !q->started)
+            q->invalid = 1;
+        if (q->op < 0)
+            q->op = apr->inst & 0777;
+    }
+}
+
+static void perf_finish(const char *reason)
+{
+    unsigned int i;
+    struct perf_profile *q = perf;
+    if (q->invalid || strcmp(reason, "HALT") || q->op < 0) {
+        fprintf(stderr, "P10PERF_INVALID_V1 %s\n", reason);
+    } else {
+        /* HALT is deliberately excluded: it has no next IT0. */
+        fprintf(stderr, "P10PERF_V%d %s %llu %llu\n",
+                q->extended ? 2 : 1, P10PERF_MODEL_ID, (unsigned long long)q->intervals,
+                (unsigned long long)q->ticks);
+        for (i = 0; i < 512; ++i)
+            if (q->opcode[i].count)
+                fprintf(stderr, "P10PERF_OP_V1 %03o %llu %llu\n", i,
+                        (unsigned long long)q->opcode[i].count,
+                        (unsigned long long)q->opcode[i].ticks);
+        if (q->extended) {
+            fputs("P10PERF_MEM_V2", stderr);
+            for (i = 0; i < 6; ++i)
+                fprintf(stderr, " %llu", (unsigned long long)q->memory[i]);
+            fputc('\n', stderr);
+        }
+        fputs("P10PERF_END_V1\n", stderr);
+    }
+    free(q);
+    perf = NULL;
+}
 
 void trace(char *fmt, ...) { (void)fmt; }
 void debug(char *fmt, ...) { (void)fmt; }
@@ -48,9 +144,21 @@ static int batch_pulse(Apr *apr, Pulse *p)
         }
         ++used;
         pulse_count = 0;
+        blt_words = 0;
     }
-    /* A fixed per-boundary ceiling bounds indirect chains, BLT, and stalled
-     * microcode independently of wall time; these are errors, never HALTs. */
+    /* BLT T6 starts another word transfer, not another instruction.
+     * An 18-bit destination permits at most 2**18 transferred words.
+     * Bound both the number of transfers and the pulses between them. */
+    if (p == &blt_t6) {
+        if (++blt_words >= 01000000UL) {
+            stop_reason = "ERROR";
+            fprintf(stderr, "AAP batch: BLT continuation limit reached\n");
+            return 0;
+        }
+        pulse_count = 0;
+    }
+    /* Bound indirect chains and stalled microcode independently of wall
+     * time; these are errors, never HALTs. */
     if (++pulse_count > 1000000UL) {
         stop_reason = "ERROR";
         fprintf(stderr, "AAP batch: internal pulse limit reached\n");
@@ -63,6 +171,8 @@ static int batch_pulse(Apr *apr, Pulse *p)
         stop_reason = "HALT";
         return 0;
     }
+    if (perf)
+        perf_pulse(apr, p);
     return 1;
 }
 
@@ -88,7 +198,7 @@ static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
                            unsigned long *pc, unsigned long *count)
 {
     Apr *apr = ctx;
-    used = pulse_count = 0;
+    used = pulse_count = blt_words = 0;
     limit = budget;
     stop_reason = NULL;
     program_halt = 0;
@@ -96,6 +206,17 @@ static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
     apr->pc = (hword)entry;
     apr->run = 1;
     pulse(apr, &it0, 1);
+    if ((getenv("P10PERF_AAP_V1") &&
+         !strcmp(getenv("P10PERF_AAP_V1"), "1")) ||
+        (getenv("P10PERF_AAP_V2") &&
+         !strcmp(getenv("P10PERF_AAP_V2"), "1"))) {
+        perf = calloc(1, sizeof(*perf));
+        if (!perf)
+            err("AAP batch: cannot allocate performance counters");
+        perf->op = -1;
+        perf->extended = getenv("P10PERF_AAP_V2") &&
+                         !strcmp(getenv("P10PERF_AAP_V2"), "1");
+    }
     active = 1;
     while (!stop_reason && apr->pulse)
         aprcycle(apr);
@@ -106,6 +227,8 @@ static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
     }
     *pc = stopped_pc == ULONG_MAX ? apr->pc : stopped_pc;
     *count = used;
+    if (perf)
+        perf_finish(stop_reason);
     return stop_reason;
 }
 
@@ -113,7 +236,7 @@ int threadmain(int argc, char **argv)
 {
     Apr *apr;
     Mem *core, *fast;
-    unsigned int startup = 0;
+    unsigned int bank, startup = 0;
     const struct p10batch_ops ops = { deposit, execute, examine };
     if (argc != 2) {
         fprintf(stderr, "usage: %s <request-path>\n", argv[0]);
@@ -122,11 +245,14 @@ int threadmain(int argc, char **argv)
     debugfp = stderr;
     rtcchan = chancreate(sizeof(RtcMsg), 20);
     apr = (Apr *)makeapr(0, NULL);
-    core = makecoremem("/dev/null", 01000000);
+    /* Sixteen independent Type 161C modules, not one Moby memory. */
+    for (bank = 0; bank < 16; ++bank) {
+        core = makecoremem("/dev/null", 040000);
+        core->poweron(core);
+        attachmem(core, 0, &apr->membus, bank);
+    }
     fast = makefastmem(0);
-    core->poweron(core);
     fast->poweron(fast);
-    attachmem(core, 0, &apr->membus, 0);
     attachmem(fast, 0, &apr->membus, -1);
     apr_set_power(apr, 1);
     aprcycle(apr);
