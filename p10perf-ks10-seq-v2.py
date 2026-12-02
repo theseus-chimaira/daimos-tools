@@ -205,7 +205,7 @@ def fpga_rom(path, count, digits, expected):
 
 # One record per phase-1 clock, including clocks with CR disabled.
 # Hex fields are sampled before the rising-edge state updates.
-FPGA_FIELDS = ("address", "next", "crom", "drom", "opcode", "ac",
+FPGA_FIELDS = ("clock", "address", "next", "crom", "drom", "opcode", "ac",
                "diag", "ret", "mul", "pf", "ni", "byte", "ea", "scad",
                "norm", "dp18", "dp32", "skip40", "skip20", "skip10",
                "page_fail", "cr", "dp", "ex", "load_ir", "dbus_op",
@@ -217,7 +217,13 @@ def replay_fpga(control, drom, records):
     latched = None
     cycles = count = ticks = fast = memory = calls = 0
     bus_wait = speed_wait = t_ticks = dp_enables = 0
+    ended = False
     for line in records:
+        if line.startswith("KSRTL_END "):
+            require(not ended and line.split() == ["KSRTL_END", str(cycles)],
+                    "FPGA trace end count mismatch")
+            ended = True
+            continue
         if not line.startswith("KSRTL "):
             continue
         values = line.split()[1:]
@@ -225,6 +231,8 @@ def replay_fpga(control, drom, records):
                 all(re.fullmatch(r"[0-9a-fA-F]+", x) for x in values),
                 "malformed FPGA observation")
         state = dict(zip(FPGA_FIELDS, (int(x, 16) for x in values)))
+        require(not ended and state["clock"] == cycles + 1,
+                "FPGA trace clock sequence mismatch")
         address = input_value(state, "address", 12)
         expected = input_value(state, "next", 12)
         require(previous is None or previous == address,
@@ -271,7 +279,7 @@ def replay_fpga(control, drom, records):
             previous = expected
         else:
             previous = address
-    require(count > 0, "empty FPGA trace")
+    require(count > 0 and ended, "empty or unterminated FPGA trace")
     return {"schema": "p10perf-ks10-fpga-trace-v1",
             "model": "V130R1-4K-serial2020",
             "control_sha256": FPGA_CROM_SHA, "dispatch_sha256": FPGA_DROM_SHA,
