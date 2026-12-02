@@ -1,0 +1,58 @@
+# source=https://github.com/PDP-10/klh10/blob/master/doc/dfkfb.txt
+# kind=Kenneth L. Harrenstien ZOTZ user-mode results; mapped by author to DFKFB case labels
+# conditions=DEC-2065 KL10 Model B with MCA25 cache; not an actual DFKFB run; exact clock not supplied
+# units=ns; unknown denotes absent measurements; do not combine with DEC exec diagnostic as one configuration
+case	operation	time_ns	status
+1	BASIC CLOCK CYCLE	unknown	missing
+2	INDEXING	36	measured
+3	INDIRECT	269	measured
+4	INDEXING AND INDIRECT	336	measured
+5	MOVEI	269	measured
+6	MOVE FROM AC	374	measured
+7	MOVE FROM MEMORY	402	measured
+8	HRR FROM MEMORY	443	measured
+9	SETOM 0	571	measured
+10	JRST	303	measured
+11	JSR	642	measured
+12	PUSHJ	708	measured
+13	ADD FROM MEMORY	438	measured
+14	MUL (9 ADD/SUB - 18 SHIFTS)	2420	measured
+15	DIV	4700	measured
+16	FIX A FLOATING POINT ONE	874	measured
+17	FLTR AN INTERGER ONE	881	measured
+18	FAD (1 RIGHT SHIFT)	1590	measured
+19	FAD (8 SHIFT RIGHT - 3 LEFT)	1810	measured
+20	FMP (7 ADD/SUB - 14 SHIFTS)	2560	measured
+21	FDV	4820	measured
+22	DMOVE FROM MEMORY	608	measured
+23	DFAD (1 RIGHT SHIFT)	2060	measured
+24	DFAD (8 SHIFT RIGHT - 1 LEFT)	2060	measured
+25	DFMP (7 ADD/SUB - 32 SHIFTS)	4250	measured
+26	DFDV	8710	measured
+27	CONO PI	unknown	missing
+28	CONI PI	unknown	missing
+29	DATAO APR	unknown	missing
+30	DATAI APR	unknown	missing
+31	MOVE TO MEMORY	573	measured
+32	LOGICAL SHIFT (35 PLACES LEFT)	439	measured
+33	LOGICAL SHIFT (35 PLACES RIGHT)	470	measured
+34	LOGICAL SHIFT COMBINED (71 PLACES LEFT)	743	measured
+35	LOGICAL SHIFT COMBINED (71 PLACES RIGHT)	745	measured
+36	INCREMENT BYTE POINTER	924	measured
+37	INCREMENT AND LOAD BYTE	1210	measured
+38	INCREMENT AND DEPOSIT BYTE	1600	measured
+39	JFCL	404	measured
+40	CAI	272	measured
+41	JUMP	342	measured
+42	CAM	376	measured
+43	EQV AC TO AC	402	measured
+44	EQV MEMORY TO AC	742	measured
+45	SETOB	571	measured
+46	AOS TO MEMORY	539	measured
+47	EXCHANGE AN AC WITH AN AC	545	measured
+48	EXCHANGE AN AC WITH MEMORY	706	measured
+49	EXECUTE	471	measured
+50	BLT MEMORY TO MEMORY	1580	measured
+51	BLT AC TO MEMORY	1480	measured
+52	DATAI	unknown	missing
+53	DATAO	unknown	missing
