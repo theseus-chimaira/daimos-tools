@@ -27,9 +27,68 @@ struct perf_profile {
      * Pending counts are committed only at the next outer IT0. */
     uint64_t memory[6], pending_memory[6];
     int started, op, invalid, extended;
+    /* Optional standard C ABI stack high-water at instruction boundaries. */
+    unsigned int stack_entry, stack_base, stack_capacity, stack_peak;
+    int stack_profile, stack_state;
 };
 static struct perf_profile *perf;
 static const char *perf_model = P10PERF_MODEL_ID;
+
+/* Only recognize the testkit's MOVEI 17,base-1 / HRLI 17,-size
+ * startup. Never invent a stack baseline for arbitrary assembly. */
+static void perf_stack_init(Apr *apr, unsigned long entry)
+{
+    struct perf_profile *q = perf;
+    word *first, *second;
+    if (entry >= 0777777UL)
+        return;
+    first = getmemref(&apr->membus, (hword)entry, 1, NULL);
+    second = getmemref(&apr->membus, (hword)(entry + 1), 1, NULL);
+    if (!first || !second ||
+        (*first >> 18) != ((0201U << 9) | (017U << 5)) ||
+        (*second >> 18) != ((0505U << 9) | (017U << 5)))
+        return;
+    q->stack_entry = (unsigned int)entry;
+    q->stack_base = (unsigned int)(*first & 0777777);
+    q->stack_capacity = 01000000U - (unsigned int)(*second & 0777777);
+    if (q->stack_base < 020 || q->stack_capacity > 0400000U ||
+        q->stack_base + q->stack_capacity > 0777777U)
+        return;
+    q->stack_state = 1;
+}
+
+static void perf_stack_sample(Apr *apr, Pulse *p)
+{
+    struct perf_profile *q = perf;
+    word sp;
+    unsigned int top, depth, count;
+    if (q->stack_state <= 0 || (p != &it0 && p != &xct_t0))
+        return;
+    sp = *getmemref(&apr->membus, 017, 1, NULL);
+    top = (unsigned int)(sp & 0777777);
+    count = (unsigned int)(sp >> 18);
+    if (q->stack_state == 1) {
+        if (q->intervals < 2)
+            return;
+        if (p != &it0 || q->intervals != 2 ||
+            apr->pc != q->stack_entry + 2 || top != q->stack_base) {
+            q->stack_state = -1;
+            return;
+        }
+        q->stack_state = 2;
+    }
+    if (top < q->stack_base || top - q->stack_base > q->stack_capacity) {
+        q->stack_state = -1;
+        return;
+    }
+    depth = top - q->stack_base;
+    if (count != ((depth - q->stack_capacity) & 0777777U)) {
+        q->stack_state = -1;
+        return;
+    }
+    if (depth > q->stack_peak)
+        q->stack_peak = depth;
+}
 
 static void perf_pulse(Apr *apr, Pulse *p)
 {
@@ -66,6 +125,8 @@ static void perf_pulse(Apr *apr, Pulse *p)
         if (q->extended)
             memset(q->pending_memory, 0, sizeof(q->pending_memory));
     }
+    if (q->stack_profile)
+        perf_stack_sample(apr, p);
     if (q->extended && p == &mc_rq_1) {
         unsigned int mode = apr->mc_rd ? (apr->mc_wr ? 2 : 0) : 1;
         unsigned int bank = (apr->membus.c12 & MEMBUS_MA_FMC_SEL1) ? 0 : 3;
@@ -91,7 +152,7 @@ static void perf_finish(const char *reason)
     } else {
         /* HALT is deliberately excluded: it has no next IT0. */
         fprintf(stderr, "P10PERF_V%d %s %llu %llu\n",
-                q->extended ? 2 : 1, perf_model, (unsigned long long)q->intervals,
+                q->stack_profile ? 3 : q->extended ? 2 : 1, perf_model, (unsigned long long)q->intervals,
                 (unsigned long long)q->ticks);
         for (i = 0; i < 512; ++i)
             if (q->opcode[i].count)
@@ -103,6 +164,13 @@ static void perf_finish(const char *reason)
             for (i = 0; i < 6; ++i)
                 fprintf(stderr, " %llu", (unsigned long long)q->memory[i]);
             fputc('\n', stderr);
+        }
+        if (q->stack_profile) {
+            if (q->stack_state == 2)
+                fprintf(stderr, "P10PERF_STACK_V3 %u %u\n",
+                        q->stack_capacity, q->stack_peak);
+            else
+                fputs("P10PERF_STACK_V3 unavailable\n", stderr);
         }
         fputs("P10PERF_END_V1\n", stderr);
     }
@@ -207,7 +275,9 @@ static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
     apr->pc = (hword)entry;
     apr->run = 1;
     pulse(apr, &it0, 1);
-    if ((getenv("P10PERF_AAP_V1") &&
+    if ((getenv("P10PERF_AAP_V3") &&
+         !strcmp(getenv("P10PERF_AAP_V3"), "1")) ||
+        (getenv("P10PERF_AAP_V1") &&
          !strcmp(getenv("P10PERF_AAP_V1"), "1")) ||
         (getenv("P10PERF_AAP_V2") &&
          !strcmp(getenv("P10PERF_AAP_V2"), "1"))) {
@@ -215,8 +285,13 @@ static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
         if (!perf)
             err("AAP batch: cannot allocate performance counters");
         perf->op = -1;
-        perf->extended = getenv("P10PERF_AAP_V2") &&
-                         !strcmp(getenv("P10PERF_AAP_V2"), "1");
+        perf->stack_profile = getenv("P10PERF_AAP_V3") &&
+                              !strcmp(getenv("P10PERF_AAP_V3"), "1");
+        perf->extended = perf->stack_profile ||
+                         (getenv("P10PERF_AAP_V2") &&
+                          !strcmp(getenv("P10PERF_AAP_V2"), "1"));
+        if (perf->stack_profile)
+            perf_stack_init(apr, entry);
     }
     active = 1;
     while (!stop_reason && apr->pulse)

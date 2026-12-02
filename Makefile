@@ -196,7 +196,7 @@ install-built-v1:
 	    fi; \
 	done
 	install -m 755 p10run-js-v1.cjs "${DESTDIR}${BINDIR}/p10run-js-v1"
-	install -m 755 p10perf-v2.py "${DESTDIR}${BINDIR}/p10perf"
+	install -m 755 p10perf-v3.py "${DESTDIR}${BINDIR}/p10perf"
 	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
