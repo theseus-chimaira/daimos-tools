@@ -21,7 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define P10RUN_VERSION "p10run-backend-v3_20261201"
+#define P10RUN_VERSION "p10run-backend-v4_20261203"
 #define PATHSZ 4096
 #define MAX_NAME 80
 #define MASK18 0777777UL
@@ -280,7 +280,7 @@ static void usage(void)
     fprintf(stderr,
         "usage: p10run [options] source...\n"
         "  --machine pdp6|ka10|ki10|ks10|kl10\n"
-        "  --emulator simh|aap|pcjs|pdp10-js|klh10|klh10-its|klh10-kl|ts10\n"
+        "  --emulator simh|aap|pcjs|pdp10-js|klh10|klh10-its|klh10-kl|ts10|ks10-rtl\n"
         "  --mode rim|deposit\n"
         "  --start OCTAL\n"
         "  --workdir DIR\n"
@@ -385,7 +385,8 @@ static void parse_args(struct options *o, int argc, char **argv)
                 die("klh10-kl requires --machine kl10");
         } else if (strcmp(o->emulator, "klh10") == 0 ||
                    strcmp(o->emulator, "klh10-its") == 0 ||
-                   strcmp(o->emulator, "ts10") == 0) {
+                   strcmp(o->emulator, "ts10") == 0 ||
+                   strcmp(o->emulator, "ks10-rtl") == 0) {
             if (strcmp(o->machine, "ks10") != 0)
                 die("KS10 backend requires --machine ks10");
         } else {
@@ -1169,6 +1170,7 @@ static const char *native_batch_binary(const char *emulator)
     if (strcmp(emulator, "klh10") == 0) return "kn10-ks-batch-v1";
     if (strcmp(emulator, "klh10-its") == 0) return "kn10-ks-its-batch-v1";
     if (strcmp(emulator, "ts10") == 0) return "ts10-ks-batch-v1";
+    if (strcmp(emulator, "ks10-rtl") == 0) return "p10perf-ks10-rtl-batch-v1";
     return NULL;
 }
 
