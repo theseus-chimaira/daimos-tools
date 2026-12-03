@@ -47,7 +47,7 @@ function loadAbsolute(context, filename, base, entry) {
 function ki10(root) {
     const {createMachine} = require(path.join(root, "node.js"));
     const profile = process.env.P10PERF_KI_V1 === "1" ?
-        require("./p10perf-ki10-v5.cjs").create([__filename,
+        require("./p10perf-ki10-v6.cjs").create([__filename,
             ...["node.js", "pdp10.js", "fpp10.js", "io.js", "boot.js"].map(
                 name => path.join(root, name))]) : null;
     const machine = createMachine({console: {log: () => {}},
@@ -85,7 +85,7 @@ async function ka10(root) {
     if (!bus.addMemory(0, half, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
     cpu.reset();
     const finishProfile = process.env.P10PERF_KA_V1 === "1" ?
-        require("./p10perf-ka10-v5.cjs").attach(cpu, PDP10,
+        require("./p10perf-ka10-v6.cjs").attach(cpu, PDP10,
             [__filename, ...["cpustate", "cpuops", "defines"].map(
                 name => path.join(modules, name + ".js"))]) : null;
     let reason = null;
