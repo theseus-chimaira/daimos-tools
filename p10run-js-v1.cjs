@@ -47,7 +47,7 @@ function loadAbsolute(context, filename, base, entry) {
 function ki10(root) {
     const {createMachine} = require(path.join(root, "node.js"));
     const profile = process.env.P10PERF_KI_V1 === "1" ?
-        require("./p10perf-ki10-v2.cjs").create([__filename,
+        require("./p10perf-ki10-v3.cjs").create([__filename,
             ...["node.js", "pdp10.js", "fpp10.js", "io.js", "boot.js"].map(
                 name => path.join(root, name))]) : null;
     const machine = createMachine({console: {log: () => {}},
