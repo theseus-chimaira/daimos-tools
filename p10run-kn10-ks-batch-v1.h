@@ -43,33 +43,50 @@ static const char *p10ks_execute(void *ctx, unsigned long entry,
     (void)ctx;
     PC_SET(entry);
     *count = 0;
+    /* The native FE supports N-step execution and a PC breakpoint.
+     * Keep its instruction counter and trap handling, avoiding a host
+     * clock suspend/resume and two setjmps for every guest instruction. */
+    cpu.mr_bkpt = 020;
     while (*count < budget) {
+        unsigned long remaining = budget - *count;
+        int nsteps = remaining > INT_MAX ? INT_MAX : (int)remaining;
         int stop;
-        /* Low-core entry is a boundary condition, never a CPU HALT. */
         if (PC_30 == 020) {
             reason = "LOW_CORE";
             break;
         }
-        cpu.mr_1step = 1;
+        cpu.mr_1step = nsteps;
         cpu.mr_running = TRUE;
         stop = apr_run();
         cpu.mr_running = FALSE;
         clk_suspend();
-        ++*count;
+        if (cpu.mr_1step < 0 || cpu.mr_1step > nsteps) {
+            reason = "ERROR";
+            break;
+        }
+        *count += (unsigned long)(nsteps - cpu.mr_1step);
+        /* A program HALT exits through apr_halt before the walk loop
+         * decrements mr_1step. Count that instruction, as in single-step. */
         if (stop == HALT_PROG) {
+            if (cpu.mr_1step)
+                ++*count;
             reason = "HALT";
             break;
         }
-        if (stop != HALT_STEP) {
+        if (PC_30 == 020 && (stop == HALT_BKPT || stop == HALT_STEP)) {
+            reason = "LOW_CORE";
+            break;
+        }
+        if (stop != HALT_STEP || cpu.mr_1step) {
+            if (stop != HALT_BKPT && cpu.mr_1step)
+                ++*count;
             fprintf(stderr, "p10run KS10: apr_run stop %d\n", stop);
             reason = "ERROR";
             break;
         }
-        if (PC_30 == 020) {
-            reason = "LOW_CORE";
-            break;
-        }
     }
+    cpu.mr_bkpt = 0;
+    cpu.mr_1step = 0;
     *pc = PC_30;
     return reason;
 }

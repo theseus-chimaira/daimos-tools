@@ -23,7 +23,7 @@
  
 +/* Batch hooks are inactive during interactive execution. */
 +extern jmp_buf p10_SetJump;
-+static int p10batch_active;
++int p10batch_active;
 +static unsigned long p10batch_budget, p10batch_cycles;
 +static const char *p10batch_reason;
 +static void p10batch_tick(void)
@@ -125,3 +125,26 @@
  }
 +
 +#include "ts10-ks-v1.c"
+--- a/pdp10/ks10_fe.c
++++ b/pdp10/ks10_fe.c
+@@ -614,6 +614,20 @@
+ void p10_ConsoleOutput(P10_CONSOLE *cty)
+ {
+ 	char ch;
++    extern int p10batch_active;
++
++    /* Batch mode has no sockets or host timer.  Service the executive
++       CTY mailbox synchronously and keep the batch protocol on stdout
++       separate from guest console output (redirected to stderr). */
++    if (p10batch_active) {
++        int36 *word = p10_pAccess(FE_CTYOWD);
++        if (((*word >> 8) & 0377) == CTY_PENDING) {
++            fputc((int)(*word & 0177), stderr);
++            *word = 0;
++            p10_aprInterrupt(APRSR_F_CON_INT);
++        }
++        return;
++    }
+ 
+ 	if (cty->ctySocket && *cty->ctyOutWord) {
+ 		if (*cty->ctyOutFlag == CTY_PENDING) {

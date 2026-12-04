@@ -75,6 +75,7 @@ async function ka10(root) {
     const {default: CPUState} = await load("cpustate");
     const {default: Bus} = await load("bus");
     const {default: Memory} = await load("memory");
+    const {default: SerialPort} = await load("serial");
     const {PDP10} = await load("defines");
     await load("cpuops");
     const cpu = new CPUState({id: "batch.cpu", model: PDP10.MODEL_KA10});
@@ -84,6 +85,11 @@ async function ka10(root) {
     cpu.initBus({panel: null}, bus, cpu, null);
     if (!bus.addMemory(0, half, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
     cpu.reset();
+    const cty = new SerialPort({id: "batch.cty", adapter: 0});
+    cty.printf = () => {};
+    cty.sendData = b => { process.stderr.write(Buffer.from([b & 0x7f])); return true; };
+    cty.initBus({panel: null}, bus, cpu, null);
+    cty.reset();
     const finishProfile = process.env.P10PERF_KA_V1 === "1" ?
         require("./p10perf-ka10-v6.cjs").attach(cpu, PDP10,
             [__filename, ...["cpustate", "cpuops", "defines"].map(
@@ -113,7 +119,7 @@ async function ka10(root) {
         },
         // PCjs counts an indirect address resolution as a separate
         // cycle. A budget bounds these cycles as well as instructions.
-        step() { cpu.stepCPU(0); return reason; },
+        step() { cpu.stepCPU(0); cpu.updateTimers(1); return reason; },
         finishProfile,
         close() {}
     };
