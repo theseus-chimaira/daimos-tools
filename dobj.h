@@ -39,7 +39,14 @@ struct dobj_reloc {
     struct dobj_word addend;
 };
 
+/* DOBJ1A carries the integer ABI in header word 3 RH.  Zero denotes
+ * legacy untagged DOBJ1; the on-disk tag is decimal 71 or 72. */
+#define DOBJ_ABI_UNSPECIFIED 0
+#define DOBJ_ABI_NATIVE71 71
+#define DOBJ_ABI_RAW72 72
+
 struct dobj_object {
+    int integer_abi;
     unsigned long text_words;
     unsigned long data_words;
     unsigned long bss_words;

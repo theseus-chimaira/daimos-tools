@@ -5,6 +5,7 @@
 
 #define HALF_MASK 0777777UL
 #define DOBJ_MAGIC_TEXT "DOBJ1 "
+#define DOBJ_MAGIC_ABI "DOBJ1A"
 #define DARC_MAGIC_TEXT "DARC1 "
 
 static struct dobj_word sixbit_word(const char *s)
@@ -204,7 +205,11 @@ int dobj_read(FILE *f, struct dobj_object *obj)
         if (dobj_read_word(f, &h[i]) != 0)
             return -1;
     magic = sixbit_word(DOBJ_MAGIC_TEXT);
-    if (!word_equal(h[0], magic))
+    if (word_equal(h[0], sixbit_word(DOBJ_MAGIC_ABI))) {
+        if (h[3].rh != DOBJ_ABI_NATIVE71 && h[3].rh != DOBJ_ABI_RAW72)
+            return -1;
+        obj->integer_abi = (int)h[3].rh;
+    } else if (!word_equal(h[0], magic) || h[3].rh != 0UL)
         return -1;
     obj->text_words = h[1].lh;
     obj->data_words = h[1].rh;
@@ -267,10 +272,13 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
         if (obj->relocs[i].type < DOBJ_RELOC_LOCAL_RH18 ||
             obj->relocs[i].type > DOBJ_RELOC_SYMBOL_LH18)
             return -1;
-    h[0] = sixbit_word(DOBJ_MAGIC_TEXT);
+    if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED &&
+        obj->integer_abi != DOBJ_ABI_NATIVE71 && obj->integer_abi != DOBJ_ABI_RAW72)
+        return -1;
+    h[0] = sixbit_word(obj->integer_abi ? DOBJ_MAGIC_ABI : DOBJ_MAGIC_TEXT);
     h[1] = dobj_word_halves(obj->text_words, obj->data_words);
     h[2] = dobj_word_halves(obj->bss_words, obj->symbol_count);
-    h[3] = dobj_word_halves(obj->reloc_count, 0UL);
+    h[3] = dobj_word_halves(obj->reloc_count, (unsigned long)obj->integer_abi);
     h[4] = dobj_word_halves(0UL, obj->entry_symbol);
     for (i = 0UL; i < 5UL; i++)
         if (dobj_write_word(f, h[i]) != 0) return -1;
@@ -319,7 +327,10 @@ static int probe_magic(FILE *f, const char *text)
     return word_equal(got, want);
 }
 
-int dobj_is_object(FILE *f) { return probe_magic(f, DOBJ_MAGIC_TEXT); }
+int dobj_is_object(FILE *f)
+{
+    return probe_magic(f, DOBJ_MAGIC_TEXT) || probe_magic(f, DOBJ_MAGIC_ABI);
+}
 int dobj_is_archive(FILE *f) { return probe_magic(f, DARC_MAGIC_TEXT); }
 
 static unsigned long object_word_count(const struct dobj_object *obj)

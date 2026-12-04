@@ -48,6 +48,7 @@ struct global_def {
 };
 
 struct linker {
+    int integer_abi;
     unsigned long image_base;
     struct link_object *objects;
     int object_count;
@@ -165,6 +166,18 @@ static struct dobj_word sixbit_word(const char *s)
 static int add_object(struct linker *l, struct dobj_object *obj,
                       const char *source_name)
 {
+    /* Unknown legacy objects do not establish or change the ABI.  A
+     * selected archive member is checked just like an explicit root. */
+    if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED) {
+        if (l->integer_abi != DOBJ_ABI_UNSPECIFIED &&
+            l->integer_abi != obj->integer_abi) {
+            fprintf(stderr, "dlink: integer ABI mismatch: expected %d, got %d (%s)\n",
+                    l->integer_abi, obj->integer_abi,
+                    source_name != NULL ? source_name : "archive member");
+            return -1;
+        }
+        l->integer_abi = obj->integer_abi;
+    }
     if (l->object_count == l->object_cap) {
         void *p;
         p = grow_array(l->objects, &l->object_cap, sizeof(l->objects[0]));
@@ -551,6 +564,7 @@ static int try_extract(struct linker *l, const char *name)
             return -1;
         }
         if (add_object(l, &obj, NULL) != 0) {
+            fprintf(stderr, "dlink: archive member for %s rejected\n", name);
             dobj_free(&obj);
             return -1;
         }
@@ -1179,6 +1193,7 @@ static int write_mres_object(const char *name, const char *package_symbol,
         return -1;
     }
     memset(&out, 0, sizeof(out));
+    out.integer_abi = l->integer_abi;
     out.data_words = pw;
     out.data = (struct dobj_word *)calloc((size_t)pw, sizeof(*out.data));
     out.symbol_count = 1UL;
@@ -1319,7 +1334,7 @@ static void cleanup(struct linker *l)
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: dlink -o out.dxr [--pure] [--rt-required] [--daimos-uuo-relax] [--fold-plan file] [-M out.map] [-b octal] [-A map] [-R out.dobj -N symbol [-X export] ...] input.dobj|library.darc ...\n");
+    fprintf(stderr, "usage: dlink -o out.dxr [--integer-abi=71|72] [--pure] [--rt-required] [--daimos-uuo-relax] [--fold-plan file] [-M out.map] [-b octal] [-A map] [-R out.dobj -N symbol [-X export] ...] input.dobj|library.darc ...\n");
 }
 
 int main(int argc, char **argv)
@@ -1357,6 +1372,16 @@ int main(int argc, char **argv)
         if (strcmp(argv[first], "-o") == 0 && first + 1 < argc) {
             out = argv[first + 1];
             first += 2;
+        } else if (strcmp(argv[first], "--integer-abi=71") == 0 ||
+                   strcmp(argv[first], "--integer-abi=72") == 0) {
+            int abi = strcmp(argv[first], "--integer-abi=72") == 0 ?
+                      DOBJ_ABI_RAW72 : DOBJ_ABI_NATIVE71;
+            if (l.integer_abi != DOBJ_ABI_UNSPECIFIED && l.integer_abi != abi) {
+                fprintf(stderr, "dlink: conflicting integer ABI options\n");
+                return 1;
+            }
+            l.integer_abi = abi;
+            first++;
         } else if (strcmp(argv[first], "--pure") == 0) {
             purity_request = PURITY_PURE;
             first++;
@@ -1409,11 +1434,14 @@ int main(int argc, char **argv)
         if (f == NULL) { perror(argv[i]); goto done; }
         if (dobj_is_object(f)) {
             struct dobj_object obj;
-            if (fseek(f, 0L, SEEK_SET) != 0 || dobj_read(f, &obj) != 0 ||
-                add_object(&l, &obj, argv[i]) != 0) {
+            if (fseek(f, 0L, SEEK_SET) != 0 || dobj_read(f, &obj) != 0) {
                 fclose(f); goto done;
             }
             fclose(f);
+            if (add_object(&l, &obj, argv[i]) != 0) {
+                dobj_free(&obj);
+                goto done;
+            }
         } else if (dobj_is_archive(f)) {
             struct link_archive *a;
             if (l.archive_count == l.archive_cap) {

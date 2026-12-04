@@ -21,7 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define P10RUN_VERSION "p10run-backend-v5_20261204"
+#define P10RUN_VERSION "p10run-backend-v6_20261204"
 #define PATHSZ 4096
 #define MAX_NAME 80
 #define MASK18 0777777UL
@@ -682,7 +682,7 @@ static void find_raw72_libc(char *out, const char *libgcc)
 
 static void link_objects(const char *dlink, const char *work, const char *name,
                          char **objects, int nobj, const char *libc,
-                         const char *libgcc, unsigned long base,
+                         const char *libgcc, unsigned long base, int raw72,
                          char *dxr, char *map)
 {
     char **av;
@@ -705,6 +705,7 @@ static void link_objects(const char *dlink, const char *work, const char *name,
         die("out of memory");
     ac = 0;
     av[ac++] = (char *)dlink;
+    av[ac++] = (char *)(raw72 ? "--integer-abi=72" : "--integer-abi=71");
     av[ac++] = (char *)"-b";
     av[ac++] = bopt;
     av[ac++] = (char *)"-o";
@@ -1312,7 +1313,7 @@ int main(int argc, char **argv)
      * already-linked image at START.
      */
     link_objects(dlink, work, name, objects, o.sources.n, libc, libgcc,
-                 start, dxr, map);
+                 start, raw72_abi(&o), dxr, map);
     read_map(map, 0UL, &labels);
     entry = dxr_entry(dxr, start);
     { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".labels"); make_path2(labels_path, sizeof(labels_path), work, leaf); }

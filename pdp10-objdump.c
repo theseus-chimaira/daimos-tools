@@ -92,6 +92,8 @@ static void dump_header(const struct dobj_object *obj)
     printf("sections: text=%lu data=%lu bss=%lu symbols=%lu relocs=%lu\n",
            obj->text_words, obj->data_words, obj->bss_words,
            obj->symbol_count, obj->reloc_count);
+    if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED)
+        printf("integer ABI: %d\n", obj->integer_abi);
 }
 
 static void dump_symbols(const struct dobj_object *obj)
