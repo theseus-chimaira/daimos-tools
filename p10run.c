@@ -21,7 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define P10RUN_VERSION "p10run-backend-v4_20261203"
+#define P10RUN_VERSION "p10run-backend-v5_20261204"
 #define PATHSZ 4096
 #define MAX_NAME 80
 #define MASK18 0777777UL
@@ -294,7 +294,7 @@ static void usage(void)
         "  --set COMMAND\n"
         "  --ini FILE\n"
         "  --no-default-ini\n"
-        "  --gcc-extra FLAG\n"
+        "  --gcc-extra FLAG (including -mlong-long-72bit for raw ABI)\n"
         "  --report FILE\n"
         "  --version\n");
 }
@@ -624,14 +624,31 @@ static void compile_source(const struct options *o, const char *gcc,
     free(av);
 }
 
-static void find_libgcc(char *out, const char *gcc, const char *work)
+/* An explicit raw request wins, just as in the GCC target and CPP spec.
+ * This also covers precompiled assembly input, whose ABI is supplied by
+ * the caller rather than inferred from the instruction stream. */
+static int raw72_abi(const struct options *o)
+{
+    int i;
+    for (i = 0; i < o->gcc_extra.n; i++)
+        if (strcmp(o->gcc_extra.v[i], "-mlong-long-72bit") == 0)
+            return 1;
+    return 0;
+}
+
+static void find_libgcc(char *out, const char *gcc, const char *work,
+                        int raw72)
 {
     char tmp[PATHSZ];
-    char *av[3];
+    char *av[4];
     FILE *f;
-    av[0] = (char *)gcc;
-    av[1] = (char *)"-print-libgcc-file-name";
-    av[2] = NULL;
+    int ac;
+    ac = 0;
+    av[ac++] = (char *)gcc;
+    if (raw72)
+        av[ac++] = (char *)"-mlong-long-72bit";
+    av[ac++] = (char *)"-print-libgcc-file-name";
+    av[ac] = NULL;
     make_path2(tmp, sizeof(tmp), work, "p10run-libgcc-path.txt");
     if (run_wait(av, NULL, tmp, 30) != 0)
         die("cannot locate libgcc");
@@ -643,6 +660,24 @@ static void find_libgcc(char *out, const char *gcc, const char *work)
     remove(tmp);
     if (!path_exists(out))
         die_path("libgcc archive not found", out);
+}
+
+/* The raw ABI must not pick up a native OS or KCC C library.  Locate
+ * its compiler-owned freestanding archive relative to the selected
+ * multilib, including a private or relocated compiler installation. */
+static void find_raw72_libc(char *out, const char *libgcc)
+{
+    const char *suffix = "/raw72/libgcc.a";
+    size_t n = strlen(libgcc);
+    size_t len = strlen(suffix);
+    char dir[PATHSZ];
+    if (n < len || strcmp(libgcc + n - len, suffix) != 0)
+        die_path("raw 72-bit multilib not selected", libgcc);
+    copy_text(dir, sizeof(dir), libgcc);
+    dir[n - strlen("/libgcc.a")] = 0;
+    join_path(out, dir, "freestanding/libp10c-v2.a");
+    if (!path_exists(out))
+        die_path("raw 72-bit libc archive not found", out);
 }
 
 static void link_objects(const char *dlink, const char *work, const char *name,
@@ -1122,7 +1157,7 @@ malformed:
 
 static void write_report(const char *path, const struct options *o,
                          const char *simh, const char *gcc, const char *as,
-                         const char *dlink, const char *libgcc,
+                         const char *dlink, const char *libgcc, const char *libc,
                          unsigned long start, unsigned long entry,
                          int simh_rc, int failures, const char *output,
                          const char *termination, const char *errlog)
@@ -1137,6 +1172,7 @@ static void write_report(const char *path, const struct options *o,
     fprintf(f, "start=%lo\nentry=%lo\ntimeout=%d\n", start, entry, o->timeout);
     fprintf(f, "gcc=%s\nassembler=%s\ndlink=%s\nlibgcc=%s\n",
             gcc, as, dlink, libgcc);
+    fprintf(f, "integer_abi=%d\nlibc=%s\n", raw72_abi(o) ? 72 : 71, libc);
     if (termination == NULL)
         fprintf(f, "simh=%s\n", simh);
     else
@@ -1261,9 +1297,13 @@ int main(int argc, char **argv)
         compile_source(&o, gcc, as, work, i + 1, o.sources.v[i], obj);
         objects[i] = xstrdup(obj);
     }
-    join_path(libc, prefix, "lib/libc.a");
-    if (!path_exists(libc)) libc[0] = 0;
-    find_libgcc(libgcc, gcc, work);
+    find_libgcc(libgcc, gcc, work, raw72_abi(&o));
+    if (raw72_abi(&o))
+        find_raw72_libc(libc, libgcc);
+    else {
+        join_path(libc, prefix, "lib/libc.a");
+        if (!path_exists(libc)) libc[0] = 0;
+    }
     /*
      * Link at the actual load address.  A zero-based DXR relocation bitmap
      * records right-half relocations only, so post-link relocation cannot
@@ -1330,7 +1370,7 @@ int main(int argc, char **argv)
     if (output == NULL) output = xstrdup("");
     if (!batch)
         failures += evaluate(&o, output);
-    write_report(report, &o, simh, gcc, as, dlink, libgcc, start, entry,
+    write_report(report, &o, simh, gcc, as, dlink, libgcc, libc, start, entry,
                  simh_rc, failures, output, termination, batch ? errlog : NULL);
     free(output);
     for (i = 0; i < o.sources.n; i++)
