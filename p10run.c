@@ -636,22 +636,36 @@ static int raw72_abi(const struct options *o)
     return 0;
 }
 
+/* Ask the driver using the same architecture and extra options as
+ * compilation.  For the shared raw72 libc, explicitly select the
+ * portable raw multilib, which owns that library until F7. */
 static void find_libgcc(char *out, const char *gcc, const char *work,
-                        int raw72)
+                        const struct options *o, int portable)
 {
-    char tmp[PATHSZ];
-    char *av[4];
+    char tmp[PATHSZ], march[64];
+    char **av;
     FILE *f;
-    int ac;
+    int ac, i;
+    av = (char **)malloc((size_t)(o->gcc_extra.n + 5) * sizeof(av[0]));
+    if (av == NULL)
+        die("out of memory");
+    copy_text(march, sizeof(march), "-march=");
+    cat_text(march, sizeof(march), machine_march(o->machine));
     ac = 0;
     av[ac++] = (char *)gcc;
-    if (raw72)
-        av[ac++] = (char *)"-mlong-long-72bit";
+    av[ac++] = march;
+    for (i = 0; i < o->gcc_extra.n; ++i)
+        av[ac++] = o->gcc_extra.v[i];
+    if (portable)
+        av[ac++] = (char *)"-march=base";
     av[ac++] = (char *)"-print-libgcc-file-name";
     av[ac] = NULL;
     make_path2(tmp, sizeof(tmp), work, "p10run-libgcc-path.txt");
-    if (run_wait(av, NULL, tmp, 30) != 0)
+    if (run_wait(av, NULL, tmp, 30) != 0) {
+        free(av);
         die("cannot locate libgcc");
+    }
+    free(av);
     f = fopen(tmp, "r");
     if (f == NULL || fgets(out, PATHSZ, f) == NULL)
         die("cannot read libgcc path");
@@ -1298,10 +1312,12 @@ int main(int argc, char **argv)
         compile_source(&o, gcc, as, work, i + 1, o.sources.v[i], obj);
         objects[i] = xstrdup(obj);
     }
-    find_libgcc(libgcc, gcc, work, raw72_abi(&o));
-    if (raw72_abi(&o))
-        find_raw72_libc(libc, libgcc);
-    else {
+    find_libgcc(libgcc, gcc, work, &o, 0);
+    if (raw72_abi(&o)) {
+        char portable_libgcc[PATHSZ];
+        find_libgcc(portable_libgcc, gcc, work, &o, 1);
+        find_raw72_libc(libc, portable_libgcc);
+    } else {
         join_path(libc, prefix, "lib/libc.a");
         if (!path_exists(libc)) libc[0] = 0;
     }
