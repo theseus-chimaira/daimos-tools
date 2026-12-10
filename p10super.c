@@ -300,7 +300,7 @@ build_blocks(const struct dobj_object *o, struct block **out)
 static void
 usage(void)
 {
-        fprintf(stderr, "usage: p10super [--peephole-only] object.dobj ...\n");
+        fprintf(stderr, "usage: p10super [--peephole-only|--guarded-plan] object.dobj ...\n");
 }
 
 static const struct dobj_reloc *
@@ -459,6 +459,52 @@ guarded_sum_candidate_v293(const struct dobj_object *o, unsigned long off,
         }
         *srcp = src; *dstp = dst;
         *lowerp = lower; *upperp = upper; *incrementp = increment;
+        return 1;
+}
+
+/* A source rewrite plan requires a closed object set and ordinary
+ * direct callers of the candidate object's exported TEXT. Reject
+ * address materialization, addends, duplicate definitions and LH refs.
+ * The caller still owns the compiler-source and closed-link contract. */
+static int
+guarded_direct_call_domain_v294(const struct input *in, int count, int target)
+{
+        const struct dobj_object *o = &in[target].obj;
+        unsigned long j, k;
+        int a;
+        for (j = 0UL; j < o->symbol_count; ++j) {
+                const struct dobj_symbol *s = &o->symbols[j];
+                if (s->kind != DOBJ_SYM_DEF || s->sec != DOBJ_SEC_TEXT)
+                        continue;
+                if (s->value.lh || s->value.rh >= o->text_words)
+                        return 0;
+                for (a = 0; a < count; ++a) {
+                        const struct dobj_object *q = &in[a].obj;
+                        for (k = 0UL; k < q->symbol_count; ++k)
+                                if ((a != target || k != j) &&
+                                    q->symbols[k].kind == DOBJ_SYM_DEF &&
+                                    !strcmp(s->name, q->symbols[k].name))
+                                        return 0;
+                        for (k = 0UL; k < q->reloc_count; ++k) {
+                                const struct dobj_reloc *r = &q->relocs[k];
+                                if (r->type != DOBJ_RELOC_SYMBOL_RH18 &&
+                                    r->type != DOBJ_RELOC_SYMBOL_LH18)
+                                        continue;
+                                if (!r->symbol || r->symbol > q->symbol_count)
+                                        return 0;
+                                if (strcmp(s->name, q->symbols[r->symbol-1UL].name))
+                                        continue;
+                                if (r->type != DOBJ_RELOC_SYMBOL_RH18 ||
+                                    r->loc_sec != DOBJ_SEC_TEXT ||
+                                    r->offset >= q->text_words ||
+                                    !dobj_word_is_zero(r->addend) ||
+                                    q->text[r->offset].lh != ((0260UL<<9)|(017UL<<5)) ||
+                                    q->text[r->offset].rh ||
+                                    half_reloc(q, r->offset, 1) != NULL)
+                                        return 0;
+                        }
+                }
+        }
         return 1;
 }
 
@@ -2133,11 +2179,15 @@ main(int argc, char **argv)
         unsigned long candidate_count = 0UL, candidate_cap = 0UL;
         unsigned char *selected = NULL;
         struct plan_score plan_score;
-        int ni, ai, first = 1, peephole_only = 0;
+        int ni, ai, first = 1, peephole_only = 0, guarded_plan = 0;
 
         if (argc > 1 && strcmp(argv[1], "--peephole-only") == 0) {
                 first++;
                 peephole_only = 1;
+        }
+        if (argc > 1 && strcmp(argv[1], "--guarded-plan") == 0) {
+                first++;
+                peephole_only = guarded_plan = 1;
         }
         if (argc <= first) {
                 usage();
@@ -2165,12 +2215,19 @@ main(int argc, char **argv)
                         unsigned long lower, upper, increment;
                         if (guarded_sum_candidate_v293(&in[ai].obj, off,
                             &src, &dst, &lower, &upper, &increment)) {
-                                printf("GUARDED-SUM-CANDIDATE %s+%06lo : "
+                                if (guarded_plan) {
+                                        if (increment == 1UL && upper == 0777776UL &&
+                                            lower <= 1UL &&
+                                            guarded_direct_call_domain_v294(in, ni, ai))
+                                                printf("%s\t%06lo\t%o\t%o\t%lo\n",
+                                                    in[ai].name, off, src, dst, increment);
+                                } else printf("GUARDED-SUM-CANDIDATE %s+%06lo : "
                                     "AC%o IN [%lo,%lo); MOVEI %o,%lo(%o); "
                                     "POTENTIAL 1; REPORT-ONLY\n",
                                     in[ai].name, off, src, lower, upper,
                                     dst, increment, src);
                         }
+                        if (guarded_plan) continue;
                         if (!cai0_jrst_replacement(&in[ai].obj, off,
                             &replacement))
                                 replacement = 0;
@@ -2219,7 +2276,8 @@ main(int argc, char **argv)
                 }
         }
         if (peephole_only) {
-                printf("  PEEPHOLE-SHORTENING: %lu WORDS\n", peephole_words);
+                if (!guarded_plan)
+                        printf("  PEEPHOLE-SHORTENING: %lu WORDS\n", peephole_words);
                 for (ai = 0; ai < ni; ai++) dobj_free(&in[ai].obj);
                 free(in);
                 return 0;
