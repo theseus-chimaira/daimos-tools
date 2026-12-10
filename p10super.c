@@ -383,6 +383,85 @@ peephole_pair_admitted_v291(const struct dobj_object *o, unsigned long off)
         return 1;
 }
 
+/* V293: bounded, direct CAIL guard followed by an ordinary JRST
+ * refusal and a register copy/add. The two tested shapes also allow
+ * one disjoint MOVE/SUBI before the copy. A nonnegative source and
+ * an 18-bit nonwrapping sum establish the local value/flag domain.
+ * This is a report-only candidate: no arbitrary-entry or asynchronous
+ * observation proof, and no source rewriting is performed here. */
+static int
+guarded_sum_candidate_v293(const struct dobj_object *o, unsigned long off,
+    unsigned int *srcp, unsigned int *dstp, unsigned long *lowerp,
+    unsigned long *upperp, unsigned long *incrementp)
+{
+        unsigned long guard, branch, i, lower, upper, increment, lh;
+        unsigned int src, dst, tmp, pred;
+        const struct dobj_reloc *r;
+        if (off < 3UL || !peephole_pair_admitted_v291(o, off) ||
+            rh_reloc(o, off + 1UL) != NULL)
+                return 0;
+        lh = o->text[off].lh;
+        if ((lh >> 9) != 0200UL || (lh & 037UL) != 0UL ||
+            o->text[off].rh == 0UL || o->text[off].rh >= 017UL)
+                return 0;
+        src = (unsigned int)o->text[off].rh;
+        dst = (unsigned int)((lh >> 5) & 017UL);
+        if (!dst || dst == 017U || dst == src ||
+            o->text[off + 1UL].lh != ((0271UL << 9) | ((unsigned long)dst << 5)))
+                return 0;
+        increment = o->text[off + 1UL].rh;
+        if (!increment || increment > 0777777UL)
+                return 0;
+        branch = off - 1UL;
+        if ((o->text[branch].lh >> 9) == 0275UL && off >= 5UL) {
+                /* Existing grow shape: subtract from a separate register.
+                 * It cannot change the guarded source register. */
+                lh = o->text[off - 2UL].lh;
+                tmp = (unsigned int)((lh >> 5) & 017UL);
+                if ((lh >> 9) != 0200UL || (lh & 037UL) ||
+                    !tmp || tmp == 017U || tmp == src || tmp == dst ||
+                    o->text[off - 2UL].rh == 0UL ||
+                    o->text[off - 2UL].rh >= 017UL ||
+                    o->text[off - 1UL].lh != ((0275UL << 9) | ((unsigned long)tmp << 5)))
+                        return 0;
+                branch -= 2UL;
+        }
+        if (branch < 2UL || o->text[branch].lh != (0254UL << 9))
+                return 0;
+        guard = branch - 2UL;
+        lh = (0301UL << 9) | ((unsigned long)src << 5);
+        if (o->text[guard].lh != lh || o->text[guard + 1UL].lh != lh)
+                return 0;
+        lower = o->text[guard].rh;
+        upper = o->text[guard + 1UL].rh;
+        if (lower >= upper || upper > 0777777UL ||
+            upper - 1UL > 0777777UL - increment)
+                return 0;
+        if (guard != 0UL) {
+                /* Require a non-skipping predecessor in the two tested
+                 * C compiler forms. No arbitrary instruction decoding. */
+                lh = o->text[guard - 1UL].lh;
+                pred = (unsigned int)(lh >> 9);
+                if ((pred != 0201U && pred != 0322U) || (lh & 037UL))
+                        return 0;
+        }
+        r = rh_reloc(o, branch);
+        if (r == NULL || r->type != DOBJ_RELOC_LOCAL_RH18 ||
+            r->target_sec != DOBJ_SEC_TEXT || r->addend.lh != 0UL ||
+            (r->addend.rh >= guard && r->addend.rh <= off + 1UL) ||
+            r->addend.rh >= o->text_words)
+                return 0;
+        for (i = guard; i <= off + 1UL; ++i) {
+                if (half_reloc(o, i, 1) != NULL ||
+                    (i != branch && rh_reloc(o, i) != NULL) ||
+                    (i != guard && has_text_entry(o, i)))
+                        return 0;
+        }
+        *srcp = src; *dstp = dst;
+        *lowerp = lower; *upperp = upper; *incrementp = increment;
+        return 1;
+}
+
 static int
 cai0_jrst_replacement(const struct dobj_object *o, unsigned long off,
     unsigned int *replacement)
@@ -2082,7 +2161,16 @@ main(int argc, char **argv)
         for (ai = 0; ai < ni; ai++) {
                 unsigned long off;
                 for (off = 0; off < in[ai].obj.text_words; off++) {
-                        unsigned int replacement;
+                        unsigned int replacement, src, dst;
+                        unsigned long lower, upper, increment;
+                        if (guarded_sum_candidate_v293(&in[ai].obj, off,
+                            &src, &dst, &lower, &upper, &increment)) {
+                                printf("GUARDED-SUM-CANDIDATE %s+%06lo : "
+                                    "AC%o IN [%lo,%lo); MOVEI %o,%lo(%o); "
+                                    "POTENTIAL 1; REPORT-ONLY\n",
+                                    in[ai].name, off, src, lower, upper,
+                                    dst, increment, src);
+                        }
                         if (!cai0_jrst_replacement(&in[ai].obj, off,
                             &replacement))
                                 replacement = 0;
