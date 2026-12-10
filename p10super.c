@@ -300,7 +300,7 @@ build_blocks(const struct dobj_object *o, struct block **out)
 static void
 usage(void)
 {
-        fprintf(stderr, "usage: p10super object.dobj ...\n");
+        fprintf(stderr, "usage: p10super [--peephole-only] object.dobj ...\n");
 }
 
 static const struct dobj_reloc *
@@ -357,14 +357,39 @@ has_named_text_entry(const struct dobj_object *o, unsigned long off)
         return 0;
 }
 
+/* A shortening must not change an implicit entry into word two.
+ * Use the same skip classification as the CFG analysis.  I/O words
+ * can also skip; their effects are outside the admitted C-code domain.
+ * A direct target matches the compiler's LABEL_REF peephole contract;
+ * indexed or indirect target evaluation can observe the old AC value
+ * or perform an access that the original sequence did not perform.
+ * This is an admission guard for reports, not a rewrite proof. */
+static int
+peephole_pair_admitted_v291(const struct dobj_object *o, unsigned long off)
+{
+        unsigned int op;
+        if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
+            half_reloc(o, off, 1) != NULL ||
+            half_reloc(o, off + 1, 1) != NULL ||
+            has_text_entry(o, off + 1) ||
+            (o->text[off + 1].lh & 037UL) != 0UL)
+                return 0;
+        if (off != 0UL) {
+                op = (unsigned int)((o->text[off - 1].lh >> 9) & 0777UL);
+                if (is_conditional_skip_opcode(op) ||
+                    is_always_skip_opcode(op) || op >= 0700U)
+                        return 0;
+        }
+        return 1;
+}
+
 static int
 cai0_jrst_replacement(const struct dobj_object *o, unsigned long off,
     unsigned int *replacement)
 {
         unsigned long lh, nlh;
         unsigned int op, nextop;
-        if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
-            has_text_entry(o, off + 1))
+        if (!peephole_pair_admitted_v291(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -540,8 +565,7 @@ incdec_jump_replacement(const struct dobj_object *o, unsigned long off,
         unsigned long lh, nlh;
         unsigned int op, nop, ac, nac;
 
-        if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
-            has_text_entry(o, off + 1))
+        if (!peephole_pair_admitted_v291(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -563,8 +587,7 @@ incdec_jrst_replacement(const struct dobj_object *o, unsigned long off,
         unsigned long lh, nlh;
         unsigned int op, nop, nac;
 
-        if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
-            has_text_entry(o, off + 1))
+        if (!peephole_pair_admitted_v291(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -2031,19 +2054,23 @@ main(int argc, char **argv)
         unsigned long candidate_count = 0UL, candidate_cap = 0UL;
         unsigned char *selected = NULL;
         struct plan_score plan_score;
-        int ni, ai;
+        int ni, ai, first = 1, peephole_only = 0;
 
-        if (argc < 2) {
+        if (argc > 1 && strcmp(argv[1], "--peephole-only") == 0) {
+                first++;
+                peephole_only = 1;
+        }
+        if (argc <= first) {
                 usage();
                 return 2;
         }
-        ni = argc - 1;
+        ni = argc - first;
         in = calloc((size_t)ni, sizeof(*in));
         if (in == NULL)
                 return 1;
         for (ai = 0; ai < ni; ai++) {
                 FILE *f;
-                in[ai].name = argv[ai + 1];
+                in[ai].name = argv[ai + first];
                 f = fopen(in[ai].name, "rb");
                 if (f == NULL || dobj_read(f, &in[ai].obj) != 0) {
                         fprintf(stderr, "p10super: cannot read %s\n", in[ai].name);
@@ -2102,6 +2129,12 @@ main(int argc, char **argv)
                                 peephole_words++;
                         }
                 }
+        }
+        if (peephole_only) {
+                printf("  PEEPHOLE-SHORTENING: %lu WORDS\n", peephole_words);
+                for (ai = 0; ai < ni; ai++) dobj_free(&in[ai].obj);
+                free(in);
+                return 0;
         }
         for (ai = 0; ai < ni; ai++) {
                 struct block *blocks = NULL;
