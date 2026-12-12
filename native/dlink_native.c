@@ -688,8 +688,7 @@ entry_offset(kword_t *entryp)
 }
 
 static int
-write_dxr(const kword_t *path, int pure_request, int rt_required,
-    unsigned int stack_words)
+write_dxr(const kword_t *path, int pure_request, int rt_required)
 {
         kword_t h[3];
         kword_t entry;
@@ -714,7 +713,7 @@ write_dxr(const kword_t *path, int pure_request, int rt_required,
         h[0] = nd_magic("DXR2  ");
         h[0] = nd_halves(nd_lh(h[0]), entry);
         h[1] = nd_halves(iw, (nl_bss_words & NL_DXR_BSS_MASK) | flags);
-        h[2] = nd_halves(nl_text_words, stack_words);
+        h[2] = nd_halves(nl_text_words, nd_lh(nd_magic("TX2   ")));
         if (nd_write_exact(fd, h, 3U) != 0)
                 goto bad;
         text_write = 0;
@@ -779,7 +778,7 @@ write_map(const kword_t *path)
 static int
 usage(void)
 {
-        (void)u_puts(2, "USAGE: DLINK -O OUT.DXR [-M MAP] [-B OCTAL] [-S WORDS] [--PURE] [--RT-REQUIRED] [--DAIMOS-UUO-RELAX] INPUT.DOBJ|LIBRARY.DARC ...");
+        (void)u_puts(2, "USAGE: DLINK -O OUT.DXR [-M MAP] [-B OCTAL] [--PURE] [--RT-REQUIRED] [--DAIMOS-UUO-RELAX] INPUT.DOBJ|LIBRARY.DARC ...");
         (void)u_crlf(2);
         return 1;
 }
@@ -795,7 +794,6 @@ main(int argc, kword_t **argv)
         unsigned int i;
         int pure_request;
         int rt_required;
-        unsigned int stack_words = 1024U;
         int fd;
         int rc;
 
@@ -814,13 +812,6 @@ main(int argc, kword_t **argv)
                 } else if (u_s6_eq(argv[first], "-B") && first + 1U < (unsigned int)argc) {
                         if (parse_octal(argv[first + 1U], &nl_image_base) != 0)
                                 return usage();
-                        first += 2U;
-                } else if (u_s6_eq(argv[first], "-S") && first + 1U < (unsigned int)argc) {
-                        kword_t *value = argv[first + 1U];
-                        int n = u_s6_uint(value + 1U, (unsigned int)value[0],
-                            0U, 10U, 1024U);
-                        if (n <= 0) return usage();
-                        stack_words = (unsigned int)n;
                         first += 2U;
                 } else if (u_s6_eq(argv[first], "--PURE")) {
                         pure_request = 1; first++;
@@ -856,7 +847,7 @@ main(int argc, kword_t **argv)
                 }
         }
         if (resolve_archives() != 0 || layout() != 0 ||
-            write_dxr(out, pure_request, rt_required, stack_words) != 0) {
+            write_dxr(out, pure_request, rt_required) != 0) {
                 (void)diag_path("LINK FAILED", 0);
                 return 1;
         }
