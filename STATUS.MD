@@ -1,3 +1,36 @@
+## 2026-12-11 V20261211.35-P1 - Local production adoption
+
+Operator approved installation of V35 P10FOLD after combined DAIMOS
+V345-V350 scheduler and KCORE V35 source qualification. Production
+KCORE minimum is one word; preserve the previous installed executable
+in TMPDIR kcore-production-20261211-v35.334xkZ/backup/bin/p10fold.
+Six merged-source builds and minimal 32K guest PASS. Native selection
+and exact-plan negative controls PASS. No other host tool changed.
+
+## 2026-12-11 V20261211.35 - Compatible subset selection
+
+P10FOLD's zero-cost selection no longer reserves every occurrence in
+an equivalence group or discards the entire group on one conflict.
+Choose a free anchor and disjoint equal-length donor intervals, sorted
+by object/offset. Prefer the anchor with the largest compatible donor
+count, then a nonremovable anchor; deterministic creation order breaks
+group-score ties. Only chosen ranges are reserved. Candidate admission,
+local relocation identity, skip edges, symbol identity, DLINK validation
+and the P10FOLD1 format are unchanged. Global selection remains greedy.
+Sharing retained anchor ranges was evaluated and rejected for no extra
+KCORE gain. No new linker behavior or guest code.
+
+Strict host C99 build PASS. On identical V34 KCORE objects, old min1
+33 words, old min2 54; new min1 71 (42 folds), new min2 56. New testkit
+v20261211_35 selects five rather than three words, rejects an invalid
+anchor-removal plan and runs the actual folded fixture on both CPUs.
+Old installed folder fails the improved-selection test. Existing
+v1141 LOCAL-section and v1277 exact-field regressions PASS. Six DAIMOS
+builds and real minimal 32K guest pass with explicit new tool and min1.
+Fixed KCORE -17, GE MRES -2. No installed binaries replaced, no alternate
+host or performance benchmark. Source isolated, unmerged; evidence
+TMPDIR p10fold-selection-20261211-v35.xyMBbA.
+
 ## 2026-11-07 v1277: portable exact-field fold plans and Linux toolchain correction
 
 The existing v1141 source-level fix correctly prevents cross-object

@@ -375,27 +375,13 @@ static uint64_t *load_dxr(const char *path, unsigned *wordsp)
         image = (unsigned)((words[1] >> 18) & HALF_MASK);
         flags = (unsigned)(words[1] & 0700000U);
         reloc = (image + 35U) / 36U;
+        if (n < 3U || image == 0U || (words[2] >> 18) > image ||
+            (words[2] & HALF_MASK) == 0U || (words[2] & HALF_MASK) > 1024U)
+                die("DXR executable has invalid TEXT/stack metadata");
         if ((flags & 0100000U) != 0U) {
-                uint64_t tx2;
-                unsigned text;
-
                 if (n <= 3U + reloc)
                         die("compressed DXR executable has empty payload");
-                tx2 = ((uint64_t)('T' - 040) << 12) |
-                    ((uint64_t)('X' - 040) << 6) | (uint64_t)('2' - 040);
-                text = (unsigned)((words[2] >> 18) & HALF_MASK);
-                if ((words[2] & HALF_MASK) != tx2 || text > image)
-                        die("compressed DXR executable requires valid DXR2 metadata");
-        } else if (n == 3U + image + reloc) {
-                uint64_t tx2;
-                unsigned text;
-
-                tx2 = ((uint64_t)('T' - 040) << 12) |
-                    ((uint64_t)('X' - 040) << 6) | (uint64_t)('2' - 040);
-                text = (unsigned)((words[2] >> 18) & HALF_MASK);
-                if ((words[2] & HALF_MASK) != tx2 || text > image)
-                        die("DXR2 executable has invalid text metadata");
-        } else if (n != 2U + image + reloc) {
+        } else if (n != 3U + image + reloc) {
                 die("DXR executable has inconsistent length");
         }
         *wordsp = n;

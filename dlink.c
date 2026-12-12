@@ -1058,7 +1058,7 @@ static int write_map(const char *name, struct linker *l)
     return 0;
 }
 
-static int write_dxr(const char *name, struct linker *l, int purity_request, int rt_required)
+static int write_dxr(const char *name, struct linker *l, int purity_request, int rt_required, unsigned long stack_words)
 {
     unsigned long tw, dw, bw, iw, rw;
     struct dobj_word *image;
@@ -1133,7 +1133,7 @@ static int write_dxr(const char *name, struct linker *l, int purity_request, int
     h.rh = entry;
     if (dobj_write_word(f, h) != 0 ||
         dobj_write_word(f, dobj_word_halves(iw, (bw & DXR_BSS_MASK) | flags)) != 0 ||
-        dobj_write_word(f, dobj_word_halves(tw, sixbit_word("TX2   ").lh)) != 0) goto bad;
+        dobj_write_word(f, dobj_word_halves(tw, stack_words)) != 0) goto bad;
     for (pos = 0UL; pos < iw; pos++) if (dobj_write_word(f, image[pos]) != 0) goto bad;
     for (pos = 0UL; pos < rw; pos++) if (dobj_write_word(f, relmap[pos]) != 0) goto bad;
     if (fclose(f) != 0) { remove(name); free(image); free(relmap); return -1; }
@@ -1334,7 +1334,7 @@ static void cleanup(struct linker *l)
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: dlink -o out.dxr [--integer-abi=71|72] [--pure] [--rt-required] [--daimos-uuo-relax] [--fold-plan file] [-M out.map] [-b octal] [-A map] [-R out.dobj -N symbol [-X export] ...] input.dobj|library.darc ...\n");
+    fprintf(stderr, "usage: dlink -o out.dxr [--integer-abi=71|72] [--pure] [--rt-required] [--stack-words N] [--daimos-uuo-relax] [--fold-plan file] [-M out.map] [-b octal] [-A map] [-R out.dobj -N symbol [-X export] ...] input.dobj|library.darc ...\n");
 }
 
 int main(int argc, char **argv)
@@ -1354,6 +1354,7 @@ int main(int argc, char **argv)
     int rc;
     int purity_request;
     int rt_required;
+    unsigned long stack_words = 1024UL;
 
     memset(&l, 0, sizeof(l));
     out = NULL;
@@ -1385,6 +1386,15 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[first], "--pure") == 0) {
             purity_request = PURITY_PURE;
             first++;
+        } else if (strcmp(argv[first], "--stack-words") == 0 && first + 1 < argc) {
+            char *end;
+            const char *value = argv[first + 1];
+            stack_words = strtoul(value, &end, 10);
+            if (*value < '0' || *value > '9' || *end != '\0' ||
+                stack_words == 0UL || stack_words > 1024UL) {
+                usage(); return 1;
+            }
+            first += 2;
         } else if (strcmp(argv[first], "--rt-required") == 0) {
             rt_required = 1;
             first++;
@@ -1466,7 +1476,7 @@ int main(int argc, char **argv)
         (load_fold_plan(&l, fold_plan) != 0 ||
          prepare_text_maps(&l) != 0))
         goto done;
-    if (write_dxr(out, &l, purity_request, rt_required) != 0) {
+    if (write_dxr(out, &l, purity_request, rt_required, stack_words) != 0) {
         fprintf(stderr, "dlink: link failed\n");
         goto done;
     }
