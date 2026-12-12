@@ -39,7 +39,7 @@ def request(path):
     addresses = [number(s, 8) for s in lines[5:]]
     require(0o1000 <= base <= entry < LIMIT and 0 < budget <= 2**40 and
             all(a < LIMIT for a in addresses), "unsupported batch range")
-    # DXR v1: little-endian 36-bit words, a 3-word header, initialized
+    # Canonical DXR: little-endian 36-bit words, a 3-word header, initialized
     # image, then zero relocation words. Require an absolute image.
     data = Path(lines[1]).read_bytes()
     require(len(data) >= 24 and len(data) % 8 == 0, "invalid DXR length")
@@ -47,7 +47,7 @@ def request(path):
     require(all(w < 2**36 for w in words), "invalid DXR word")
     h, size, meta = words[:3]
     count, bss = size >> 18, size & 0o177777
-    require(h >> 18 == 0o447062 and meta & 0o777777 == 0o647022 and
+    require(h >> 18 == 0o447062 and 1 <= (meta & 0o777777) <= 1024 and
             meta >> 18 <= count and entry == base+(h&0o777777) and
             entry < base+count and base+count+bss <= LIMIT and
             len(words) == 3+count+(count+35)//36 and

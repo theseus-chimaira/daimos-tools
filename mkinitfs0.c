@@ -396,7 +396,7 @@ static unsigned int *load_word_file_nonets(const char *path, int *nout)
 	return out;
 }
 
-/* Read a DXR1/DXR2 executable and return its words as nonets.
+/* Read a DXR executable and return its words as nonets.
    Each DXR container word is a 36-bit PDP-10 word in the low 36 bits of an
    8-byte little-endian value.  Layout: bits 0-17 = rh, bits 18-31 = lh low
    14, bits 32-35 = lh high 4; bits 36-63 must be zero. */
@@ -418,7 +418,7 @@ static unsigned int *load_dxr_nonets(const char *path, int *nout)
 		perror(path); exit(1);
 	}
 	rewind(f);
-	if (sz < 16 || sz % 8 != 0)
+	if (sz < 24 || sz % 8 != 0)
 		die("%s: DXR size is not a whole number of 36-bit container words",
 		    path);
 
@@ -449,9 +449,7 @@ static unsigned int *load_dxr_nonets(const char *path, int *nout)
 	}
 	free(buf);
 
-	/* DXR has a two-word base header.  The current extension adds one
-	 * word containing text_words,,SIXBIT/TX2/.  Length distinguishes the
-	 * legacy and extended forms without stealing another BSS flag bit. */
+	/* Canonical DXR header: TEXT size,,runtime stack words. */
 	dxr_lh = ((word_t)('D' - 040) << 12)
 	        | ((word_t)('X' - 040) <<  6)
 	        |  (word_t)('R' - 040);
@@ -460,32 +458,14 @@ static unsigned int *load_dxr_nonets(const char *path, int *nout)
 	image_words = (int)((words[1] >> 18) & 0777777ULL);
 	dxr_flags = (int)(words[1] & 0700000ULL);
 	reloc_words = (image_words + 35) / 36;
+	if (image_words == 0 || (words[2] >> 18) > (word_t)image_words ||
+	    (words[2] & 0777777ULL) == 0 || (words[2] & 0777777ULL) > 1024U)
+		die("%s: invalid DXR TEXT/stack metadata", path);
 	if ((dxr_flags & 0100000) != 0) {
-		word_t tx2 = ((word_t)('T' - 040) << 12)
-		           | ((word_t)('X' - 040) << 6)
-		           |  (word_t)('2' - 040);
-		word_t text_words;
 		if (nwords <= 3 + reloc_words)
 			die("%s: compressed DXR payload is empty", path);
-		text_words = (words[2] >> 18) & 0777777ULL;
-		if ((words[2] & 0777777ULL) != tx2 ||
-		    text_words > (word_t)image_words)
-			die("%s: compressed DXR requires valid DXR2 metadata", path);
-	} else if (nwords == 2 + image_words + reloc_words)
-		;
-	else if (nwords == 3 + image_words + reloc_words) {
-		word_t tx2 = ((word_t)('T' - 040) << 12)
-		           | ((word_t)('X' - 040) << 6)
-		           |  (word_t)('2' - 040);
-		word_t text_words = (words[2] >> 18) & 0777777ULL;
-		if ((words[2] & 0777777ULL) != tx2 ||
-		    text_words > (word_t)image_words)
-			die("%s: invalid DXR2 text metadata", path);
-		;
-	} else
-		die("%s: DXR length is %d words, expected %d or %d",
-		    path, nwords, 2 + image_words + reloc_words,
-		    3 + image_words + reloc_words);
+	} else if (nwords != 3 + image_words + reloc_words)
+		die("%s: inconsistent DXR length", path);
 
 	out = (unsigned int *)xmalloc((size_t)nwords * 4 * sizeof(unsigned int));
 	for (i = 0; i < nwords; i++) {

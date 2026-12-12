@@ -32,7 +32,7 @@ function loadAbsolute(context, filename, base, entry) {
     }
     const h = get(0), size = get(1), meta = get(2);
     const count = Math.floor(size / half), bss = size % 0o200000;
-    if (Math.floor(h / half) !== 0o447062 || meta % half !== 0o647022 ||
+    if (Math.floor(h / half) !== 0o447062 || (meta % half < 1 || meta % half > 1024) ||
         Math.floor(meta / half) > count || h % half >= count ||
         entry !== base + h % half || base < 16 || base + count + bss > half ||
         data.length !== (3 + count + Math.ceil(count / 36)) * 8)

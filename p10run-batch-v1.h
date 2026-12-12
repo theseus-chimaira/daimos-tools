@@ -83,7 +83,7 @@ static int p10batch_run(const char *request, void *ctx,
         goto done;
     count = (unsigned long)(size >> 18);
     bss = (unsigned long)(size & 0177777);
-    if (h >> 18 != 0447062 || (meta & 0777777) != 0647022 ||
+    if (h >> 18 != 0447062 || (meta & 0777777) == 0 || (meta & 0777777) > 1024 ||
         meta >> 18 > count || (h & 0777777) >= count ||
         entry != base + (h & 0777777) ||
         base + count + bss > 01000000UL)

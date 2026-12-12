@@ -129,7 +129,7 @@ s6_same(const kword_t *a, const kword_t *b)
 }
 
 static int
-parse_octal(const kword_t *arg, kword_t *vp)
+parse_number(const kword_t *arg, kword_t *vp, unsigned int radix)
 {
         unsigned int n;
         unsigned int i;
@@ -145,9 +145,9 @@ parse_octal(const kword_t *arg, kword_t *vp)
                 wi = 1U + i / 6U;
                 sh = 30U - (i % 6U) * 6U;
                 ch = (unsigned int)(((arg[wi] >> sh) & 077UL) + 040U);
-                if (ch < '0' || ch > '7')
+                if (ch < '0' || ch >= '0' + radix)
                         return -1;
-                v = (v << 3) | (kword_t)(ch - '0');
+                v = v * radix + (kword_t)(ch - '0');
         }
         if (v > NL_HALF_MASK)
                 return -1;
@@ -688,7 +688,8 @@ entry_offset(kword_t *entryp)
 }
 
 static int
-write_dxr(const kword_t *path, int pure_request, int rt_required)
+write_dxr(const kword_t *path, int pure_request, int rt_required,
+    unsigned int stack_words)
 {
         kword_t h[3];
         kword_t entry;
@@ -713,7 +714,7 @@ write_dxr(const kword_t *path, int pure_request, int rt_required)
         h[0] = nd_magic("DXR2  ");
         h[0] = nd_halves(nd_lh(h[0]), entry);
         h[1] = nd_halves(iw, (nl_bss_words & NL_DXR_BSS_MASK) | flags);
-        h[2] = nd_halves(nl_text_words, nd_lh(nd_magic("TX2   ")));
+        h[2] = nd_halves(nl_text_words, stack_words);
         if (nd_write_exact(fd, h, 3U) != 0)
                 goto bad;
         text_write = 0;
@@ -778,7 +779,7 @@ write_map(const kword_t *path)
 static int
 usage(void)
 {
-        (void)u_puts(2, "USAGE: DLINK -O OUT.DXR [-M MAP] [-B OCTAL] [--PURE] [--RT-REQUIRED] [--DAIMOS-UUO-RELAX] INPUT.DOBJ|LIBRARY.DARC ...");
+        (void)u_puts(2, "USAGE: DLINK -O OUT.DXR [-M MAP] [-B OCTAL] [-S WORDS] [--PURE] [--RT-REQUIRED] [--DAIMOS-UUO-RELAX] INPUT.DOBJ|LIBRARY.DARC ...");
         (void)u_crlf(2);
         return 1;
 }
@@ -794,6 +795,7 @@ main(int argc, kword_t **argv)
         unsigned int i;
         int pure_request;
         int rt_required;
+        unsigned int stack_words = 1024U;
         int fd;
         int rc;
 
@@ -810,8 +812,14 @@ main(int argc, kword_t **argv)
                 } else if (u_s6_eq(argv[first], "-M") && first + 1U < (unsigned int)argc) {
                         map = argv[first + 1U]; first += 2U;
                 } else if (u_s6_eq(argv[first], "-B") && first + 1U < (unsigned int)argc) {
-                        if (parse_octal(argv[first + 1U], &nl_image_base) != 0)
+                        if (parse_number(argv[first + 1U], &nl_image_base, 8U) != 0)
                                 return usage();
+                        first += 2U;
+                } else if (u_s6_eq(argv[first], "-S") && first + 1U < (unsigned int)argc) {
+                        kword_t n;
+                        if (parse_number(argv[first + 1U], &n, 10U) ||
+                            n == 0UL || n > 1024UL) return usage();
+                        stack_words = (unsigned int)n;
                         first += 2U;
                 } else if (u_s6_eq(argv[first], "--PURE")) {
                         pure_request = 1; first++;
@@ -847,7 +855,7 @@ main(int argc, kword_t **argv)
                 }
         }
         if (resolve_archives() != 0 || layout() != 0 ||
-            write_dxr(out, pure_request, rt_required) != 0) {
+            write_dxr(out, pure_request, rt_required, stack_words) != 0) {
                 (void)diag_path("LINK FAILED", 0);
                 return 1;
         }

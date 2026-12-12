@@ -244,12 +244,11 @@ static void compress_framed(const char *inpath, const char *outpath)
 static void compress_exec(const char *inpath, const char *outpath)
 {
     uint64_t *in, *payload, *out;
-    size_t n, payload_n, header = 0, reloc, image, relpos, outn, i;
+    size_t n, payload_n, header = 3, reloc, image, relpos, outn, i;
     uint64_t dxr = six3('D', 'X', 'R');
-    uint64_t tx2 = six3('T', 'X', '2');
 
     in = read_words(inpath, &n);
-    if (n < 2U || ((in[0] >> 18) & HALF_MASK) != dxr)
+    if (n < 3U || ((in[0] >> 18) & HALF_MASK) != dxr)
         die("input is not a DXR executable");
     if ((in[1] & DXR_F_COMPRESSED) != 0U)
         die("input executable is already compressed");
@@ -257,15 +256,11 @@ static void compress_exec(const char *inpath, const char *outpath)
     if (image == 0U)
         die("DXR executable has an empty image");
     reloc = (image + 35U) / 36U;
-    if (n == 2U + image + reloc) {
-        header = 2U;
-    } else if (n == 3U + image + reloc) {
-        header = 3U;
-        if ((in[2] & HALF_MASK) != tx2 || ((in[2] >> 18) & HALF_MASK) > image)
-            die("DXR2 executable has invalid text metadata");
-    } else {
+    if (n != 3U + image + reloc)
         die("DXR executable has inconsistent length");
-    }
+    if ((in[2] >> 18) > image || (in[2] & HALF_MASK) == 0U ||
+        (in[2] & HALF_MASK) > 1024U)
+        die("DXR executable has invalid TEXT/stack metadata");
     relpos = header + image;
     payload = compress_words(in + header, image, &payload_n);
     outn = 3U + payload_n + reloc;
@@ -274,7 +269,7 @@ static void compress_exec(const char *inpath, const char *outpath)
         die("out of memory");
     out[0] = in[0];
     out[1] = in[1] | DXR_F_COMPRESSED;
-    out[2] = header == 3U ? in[2] : tx2;
+    out[2] = in[2];
     for (i = 0U; i < payload_n; ++i)
         out[3U + i] = payload[i];
     for (i = 0U; i < reloc; ++i)
