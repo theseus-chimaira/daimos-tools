@@ -31,6 +31,8 @@
 #define D6FS_LAYOUT_LOGSTORE_BLOCKS 015U
 #define D6FS_LAYOUT_BADMAP_START 016U
 #define D6FS_LAYOUT_BADMAP_BLOCKS 017U
+#define D6FS_LAYOUT_FLAGS_WORD  020U
+#define D6FS_LAYOUT_F_EXPLICIT  1U
 #define D6FS_BADMAP_MAGIC       0442642414422ULL
 #define D6FS_TYPE_FREE          0U
 #define D6FS_TYPE_REG           1U
@@ -338,6 +340,7 @@ static void open_members(const char *dir, unsigned n, unsigned *sap,
 {
         uint64_t block[BLOCK_WORDS];
         unsigned i, sa, sb;
+        uint64_t flags = 0U;
 
         member_count = n;
         sa = sb = 0;
@@ -355,6 +358,7 @@ static void open_members(const char *dir, unsigned n, unsigned *sap,
                 if (read_phys(&members[i], members[i].descriptor, block) != 0)
                         die("cannot reread DBOOT descriptor");
                 if (i == 0) {
+                        flags = block[D6FS_LAYOUT_FLAGS_WORD];
                         sa = (unsigned)block[D6FS_LAYOUT_SUPER_A];
                         sb = (unsigned)block[D6FS_LAYOUT_SUPER_B];
                         disk_layout.swap_tail_blocks =
@@ -369,7 +373,8 @@ static void open_members(const char *dir, unsigned n, unsigned *sap,
                             (unsigned)block[D6FS_LAYOUT_BADMAP_START];
                         disk_layout.badmap_blocks =
                             (unsigned)block[D6FS_LAYOUT_BADMAP_BLOCKS];
-                } else if (sa != (unsigned)block[D6FS_LAYOUT_SUPER_A] ||
+                } else if (flags != block[D6FS_LAYOUT_FLAGS_WORD] ||
+                    sa != (unsigned)block[D6FS_LAYOUT_SUPER_A] ||
                     sb != (unsigned)block[D6FS_LAYOUT_SUPER_B] ||
                     disk_layout.swap_tail_blocks !=
                     (unsigned)block[D6FS_LAYOUT_SWAP_TAIL] ||
@@ -387,7 +392,9 @@ static void open_members(const char *dir, unsigned n, unsigned *sap,
         }
         if (sa == sb || sa >= total_blocks() || sb >= total_blocks())
                 die("invalid superblock locations");
-        if (disk_layout.bootstream_blocks != 0U ||
+        if (flags != 0U && flags != D6FS_LAYOUT_F_EXPLICIT)
+                die("unknown reserved-layout flags");
+        if (flags == D6FS_LAYOUT_F_EXPLICIT ||
             disk_layout.logstore_start != 0U || disk_layout.logstore_blocks != 0U ||
             disk_layout.badmap_start != 0U || disk_layout.badmap_blocks != 0U) {
                 if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
@@ -693,6 +700,23 @@ static uint64_t dir_hash(const uint64_t name[4])
         return h;
 }
 
+/* Avoid rewriting unmodified metadata blocks during deterministic repair.
+ * Each extra write expands the power-loss window; compare against disk
+ * using one temporary transfer block, with no per-FCB dirty bitmap.
+ * A failed read or write leaves the selected superblock DIRTY so a later
+ * offline repair can restart from the actual persistent contents.
+ */
+static int write_changed_logical(unsigned logical, const uint64_t *wanted)
+{
+        uint64_t current[BLOCK_WORDS];
+
+        if (read_logical(logical, current) != 0)
+                return -1;
+        if (memcmp(current, wanted, sizeof(current)) == 0)
+                return 0;
+        return write_logical(logical, wanted);
+}
+
 static int write_fcb_table(const struct super_info *s, const uint64_t *fcbs)
 {
         unsigned fcb_blocks, b;
@@ -708,7 +732,7 @@ static int write_fcb_table(const struct super_info *s, const uint64_t *fcbs)
                         words = s->fcb_count * FCB_WORDS - b * BLOCK_WORDS;
                 for (i = 0; i < words; ++i)
                         block[i] = fcbs[(size_t)b * BLOCK_WORDS + i];
-                if (write_logical(s->fcb_start + b, block) != 0)
+                if (write_changed_logical(s->fcb_start + b, block) != 0)
                         return -1;
         }
         return 0;
@@ -719,7 +743,8 @@ static int write_map_blocks(unsigned start, unsigned blocks, const uint64_t *map
         unsigned b;
 
         for (b = 0; b < blocks; ++b)
-                if (write_logical(start + b, map + (size_t)b * BLOCK_WORDS) != 0)
+                if (write_changed_logical(start + b,
+                    map + (size_t)b * BLOCK_WORDS) != 0)
                         return -1;
         return 0;
 }
@@ -845,11 +870,6 @@ static int check_filesystem(unsigned sa, unsigned sb)
         struct dir_patch *dir_patches;
         uint64_t *fcbs, *freemap, *summary;
         struct fcb_info *infos;
-        /* Block owner: 0=unreferenced, 1=reserved, FCB index+2 otherwise.
-         * A byte is insufficient: FCB 254 maps to owner 256 and would wrap
-         * to zero, falsely freeing live file blocks during repair.
-         * D6FS permits more than 65533 FCBs, hence the 32-bit owner type.
-         */
         uint32_t *used;
         unsigned char *reachable, *crosslinked;
         unsigned char **bad_phys;
@@ -910,7 +930,9 @@ static int check_filesystem(unsigned sa, unsigned sb)
         infos = calloc(s->fcb_count, sizeof(*infos));
         freemap = calloc((size_t)s->freemap_blocks * BLOCK_WORDS, sizeof(*freemap));
         summary = calloc((size_t)s->summary_blocks * BLOCK_WORDS, sizeof(*summary));
-        used = calloc((size_t)total, sizeof(*used));
+        /* FCB owners are index + 2, not bytes: indices >= 254 must not
+         * wrap to zero and masquerade as leaked allocated blocks. */
+        used = calloc(total, sizeof(*used));
         crosslinked = calloc(total, 1);
         reachable = calloc(s->fcb_count, 1);
         refs = calloc(s->fcb_count, sizeof(*refs));

@@ -15,6 +15,14 @@
 #define DOBJ_RELOC_SYMBOL_RH18 2
 #define DOBJ_RELOC_LOCAL_LH18  3
 #define DOBJ_RELOC_SYMBOL_LH18 4
+/* DOBJ2 only: retain the upper six bits and relocate a 30-bit address. */
+#define DOBJ_RELOC_LOCAL_ADDR30 5
+#define DOBJ_RELOC_SYMBOL_ADDR30 6
+#define DOBJ_FORMAT_ADDR30 2
+#define DOBJ_ADDR30_MASK 07777777777UL
+/* DOBJ3 only: replace a word with anchor + addend modulo 2^36. */
+#define DOBJ_RELOC_WORD36 7
+#define DOBJ_FORMAT_WORD36 3
 
 #define DOBJ_NAME_MAX 63
 
@@ -35,18 +43,19 @@ struct dobj_reloc {
     int type;
     int target_sec;
     unsigned long offset;
+    /* WORD36: symbol index for ABS, section anchor offset otherwise. */
     unsigned long symbol;
     struct dobj_word addend;
 };
 
-/* DOBJ1A carries the integer ABI in header word 3 RH.  Zero denotes
- * legacy untagged DOBJ1; the on-disk tag is decimal 71 or 72. */
+/* A-suffixed DOBJ variants carry integer ABI in header word 3 RH. */
 #define DOBJ_ABI_UNSPECIFIED 0
 #define DOBJ_ABI_NATIVE71 71
 #define DOBJ_ABI_RAW72 72
 
 struct dobj_object {
     int integer_abi;
+    int format; /* 0: DOBJ1; 2: DOBJ2; 3: DOBJ3 */
     unsigned long text_words;
     unsigned long data_words;
     unsigned long bss_words;
@@ -67,6 +76,8 @@ struct dobj_archive_index {
 struct dobj_archive {
     FILE *file;
     unsigned long index_count;
+    unsigned long member_count;
+    unsigned long member_base;
     struct dobj_archive_index *index;
 };
 
@@ -74,6 +85,7 @@ void dobj_word_zero(struct dobj_word *w);
 struct dobj_word dobj_word_halves(unsigned long lh, unsigned long rh);
 int dobj_word_is_zero(struct dobj_word w);
 int dobj_word_addend18(struct dobj_word w, long *value);
+int dobj_word_addend30(struct dobj_word w, long *value);
 
 int dobj_read_word(FILE *f, struct dobj_word *w);
 int dobj_write_word(FILE *f, struct dobj_word w);

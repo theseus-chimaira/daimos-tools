@@ -16,7 +16,7 @@
 #define MAX_NAME_CHARS          24U
 #define MAX_PATH_CHARS          255U
 #define FCB_WORDS               020U
-#define FCB_FREE_RESERVE        64U
+#define FCB_FREE_RESERVE        512U
 #define SUPER_WORDS             020U
 #define DIRENT_WORDS            6U
 #define BITS_PER_MAP_BLOCK      (BLOCK_WORDS * 36U)
@@ -33,6 +33,8 @@
 #define D6FS_LAYOUT_LOGSTORE_BLOCKS 015U
 #define D6FS_LAYOUT_BADMAP_START 016U
 #define D6FS_LAYOUT_BADMAP_BLOCKS 017U
+#define D6FS_LAYOUT_FLAGS_WORD  020U
+#define D6FS_LAYOUT_F_EXPLICIT  1U
 #define D6FS_BADMAP_MAGIC       0442642414422ULL
 #define D6FS_TYPE_FREE          0U
 #define D6FS_TYPE_REG           1U
@@ -618,6 +620,7 @@ static void open_members(const char *dir, unsigned n, unsigned *super_ap,
 {
         uint64_t block[BLOCK_WORDS];
         unsigned i, sa, sb;
+        uint64_t flags = 0U;
 
         member_count = n;
         sa = sb = 0U;
@@ -634,6 +637,7 @@ static void open_members(const char *dir, unsigned n, unsigned *super_ap,
                 if (read_phys(&members[i], members[i].descriptor, block) != 0)
                         die("cannot reread DBOOT descriptor");
                 if (i == 0U) {
+                        flags = block[D6FS_LAYOUT_FLAGS_WORD];
                         sa = (unsigned)block[D6FS_LAYOUT_SUPER_A];
                         sb = (unsigned)block[D6FS_LAYOUT_SUPER_B];
                         disk_layout.bootstream_blocks =
@@ -648,7 +652,8 @@ static void open_members(const char *dir, unsigned n, unsigned *super_ap,
                             (unsigned)block[D6FS_LAYOUT_BADMAP_BLOCKS];
                         disk_layout.swap_tail_blocks =
                             (unsigned)block[D6FS_LAYOUT_SWAP_TAIL];
-                } else if (sa != (unsigned)block[D6FS_LAYOUT_SUPER_A] ||
+                } else if (flags != block[D6FS_LAYOUT_FLAGS_WORD] ||
+                    sa != (unsigned)block[D6FS_LAYOUT_SUPER_A] ||
                     sb != (unsigned)block[D6FS_LAYOUT_SUPER_B] ||
                     disk_layout.bootstream_blocks !=
                     (unsigned)block[D6FS_LAYOUT_BOOTSTREAM_BLOCKS] ||
@@ -666,7 +671,10 @@ static void open_members(const char *dir, unsigned n, unsigned *super_ap,
         }
         if (sa == sb || sa >= total_blocks() || sb >= total_blocks())
                 die("invalid D6FS superblock locations");
-        if (disk_layout.bootstream_blocks != 0U ||
+        if (flags != 0U && flags != D6FS_LAYOUT_F_EXPLICIT)
+                die("unknown D6FS reserved-layout flags");
+        if (flags == D6FS_LAYOUT_F_EXPLICIT ||
+            disk_layout.bootstream_blocks != 0U ||
             disk_layout.logstore_start != 0U || disk_layout.logstore_blocks != 0U ||
             disk_layout.badmap_start != 0U || disk_layout.badmap_blocks != 0U) {
                 if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
@@ -797,20 +805,33 @@ static int map_block_has_free(const uint64_t *freemap, unsigned mbi,
         return 0;
 }
 
-static uint64_t deterministic_id(uint64_t seed, unsigned total)
+/* A newly formatted volume needs a fresh 72-bit identity, not a hash
+ * of names and capacity shared by unrelated filesystems. Acquire it
+ * before the first on-media write; fail closed on entropy failure. */
+static void new_volume_id(uint64_t *high, uint64_t *low)
 {
-        uint64_t h;
+        unsigned char bytes[9];
+        FILE *fp;
         unsigned i;
+        size_t got;
+        int rc;
 
-        h = seed & WORD_MASK;
-        for (i = 0U; i < node_count; ++i) {
-                const unsigned char *p = (const unsigned char *)nodes[i].name;
-                while (*p != 0U) {
-                        h = ((h << 5) ^ (h >> 31) ^ *p++) & WORD_MASK;
-                }
-        }
-        h ^= total;
-        return h & WORD_MASK;
+        fp = fopen("/dev/urandom", "rb");
+        if (fp == NULL)
+                die("cannot open volume identity entropy source");
+        got = fread(bytes, 1U, sizeof(bytes), fp);
+        rc = fclose(fp);
+        if (got != sizeof(bytes) || rc != 0)
+                die("cannot read volume identity entropy");
+        *high = 0;
+        for (i = 0U; i < 4U; ++i)
+                *high = (*high << 8) | bytes[i];
+        *high = (*high << 4) | (bytes[4] >> 4);
+        *low = bytes[4] & 15U;
+        for (i = 5U; i < 9U; ++i)
+                *low = (*low << 8) | bytes[i];
+        if ((*high | *low) == 0)
+                die("invalid all-zero volume identity");
 }
 
 static void initialize_badmap(void)
@@ -832,7 +853,7 @@ static void initialize_badmap(void)
                         die("cannot clear D6FS bad-block table");
 }
 
-static void format_fs(unsigned super_a, unsigned super_b)
+static void format_fs(unsigned super_a, unsigned super_b, unsigned free_reserve)
 {
         unsigned total, fcb_count, fcb_blocks, freemap_blocks, summary_blocks;
         unsigned fcb_start, freemap_start, summary_start, data_cursor;
@@ -846,15 +867,14 @@ static void format_fs(unsigned super_a, unsigned super_b)
         /*
          * A writable image must retain object slots after image creation.
          * DAS alone needs several simultaneous scratch/output files, and a
-         * self-host build needs substantially more.  Reserving one historical
-         * 64-FCB slab costs only eight 0200-word filesystem blocks and avoids
-         * making runtime create capacity depend on node_count modulo eight.
+         * self-host build needs substantially more.  The default 512-FCB
+         * reserve costs 64 0200-word blocks. Larger workloads can request
+         * a minimum number of free slots without changing the disk format.
          */
         need = node_count;
-        if (need <= HALF_MASK + 1U - FCB_FREE_RESERVE)
-                need += FCB_FREE_RESERVE;
-        else
-                need = HALF_MASK + 1U;
+        if (need > HALF_MASK + 1U - free_reserve)
+                die("FCB reserve exceeds addressable table");
+        need += free_reserve;
         fcb_count = (need + (BLOCK_WORDS / FCB_WORDS) - 1U) /
             (BLOCK_WORDS / FCB_WORDS) * (BLOCK_WORDS / FCB_WORDS);
         if (fcb_count < 64U)
@@ -870,6 +890,7 @@ static void format_fs(unsigned super_a, unsigned super_b)
         if (data_cursor >= total)
                 die("diskset too small for D6FS metadata");
 
+        new_volume_id(&fsid0, &fsid1);
         initialize_badmap();
         build_directories();
         for (i = 0U; i < node_count; ++i) {
@@ -937,8 +958,6 @@ static void format_fs(unsigned super_a, unsigned super_b)
                     summary + (size_t)b * BLOCK_WORDS) != 0)
                         die("cannot write free summary");
 
-        fsid0 = deterministic_id(012345670123ULL, total);
-        fsid1 = deterministic_id(076543210765ULL, total);
         {
                 unsigned swap_blocks = disk_layout.swap_tail_blocks * member_count;
                 uint64_t high;
@@ -992,7 +1011,7 @@ static void usage(void)
 {
         fprintf(stderr,
             "usage: mkd6fs -n members -d diskdir "
-            "[-D PATH:MODE] [-f PATH:HOST:MODE:dxr|words|binwords] "
+            "[--free-fcbs COUNT] [-D PATH:MODE] [-f PATH:HOST:MODE:dxr|words|binwords] "
             "[-l PATH:TARGET:MODE] [...]\n");
         exit(2);
 }
@@ -1004,6 +1023,7 @@ int main(int argc, char **argv)
         const char **specs;
         const char **links;
         unsigned ndir, nspec, nlink, n, super_a, super_b, i;
+        unsigned free_reserve = FCB_FREE_RESERVE;
         int a;
 
         dir = NULL;
@@ -1028,6 +1048,18 @@ int main(int argc, char **argv)
                         n = (unsigned)strtoul(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
+                else if (strcmp(argv[a], "--free-fcbs") == 0 && a + 1 < argc) {
+                        const char *arg = argv[++a];
+                        char *end;
+                        unsigned long count;
+
+                        errno = 0;
+                        count = strtoul(arg, &end, 10);
+                        if (*arg < '0' || *arg > '9' || *end != 0 ||
+                            errno != 0 || count > HALF_MASK)
+                                die("invalid free FCB count");
+                        free_reserve = (unsigned)count;
+                }
                 else if (strcmp(argv[a], "-D") == 0 && a + 1 < argc) {
                         dirs[ndir++] = argv[++a];
                 } else if (strcmp(argv[a], "-f") == 0 && a + 1 < argc) {
@@ -1037,7 +1069,6 @@ int main(int argc, char **argv)
                 } else
                         usage();
         }
-        /* An empty root is valid for an auxiliary D6FS volume. */
         if (dir == NULL || n == 0U || n > MAX_MEMBERS)
                 usage();
         for (i = 0U; i < ndir; ++i)
@@ -1047,7 +1078,7 @@ int main(int argc, char **argv)
         for (i = 0U; i < nlink; ++i)
                 parse_symlink_spec(links[i]);
         open_members(dir, n, &super_a, &super_b);
-        format_fs(super_a, super_b);
+        format_fs(super_a, super_b, free_reserve);
         for (i = 0U; i < member_count; ++i)
                 if (fclose(members[i].fp) != 0)
                         die_path(members[i].path);

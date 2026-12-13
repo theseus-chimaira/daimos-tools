@@ -836,16 +836,18 @@ int d6m_run_fsck(const char *argv0, const char *dir, unsigned members,
         if (pid < 0)
                 return -1;
         if (pid == 0) {
-                /* execvp searches PATH when argv0 has no directory. */
-                if (repair) {
-                        char *const args[] = { tool, "-r", "-n", nbuf,
-                            "-d", (char *)dir, NULL };
-                        execvp(tool, args);
-                } else {
-                        char *const args[] = { tool, "-n", nbuf,
-                            "-d", (char *)dir, NULL };
-                        execvp(tool, args);
-                }
+                char *args[8];
+                unsigned argc = 0;
+                args[argc++] = tool;
+                if (repair)
+                        args[argc++] = "-r";
+                args[argc++] = "-n";
+                args[argc++] = nbuf;
+                args[argc++] = "-d";
+                args[argc++] = (char *)dir;
+                args[argc] = NULL;
+                /* A bare tool name must be resolved through PATH. */
+                execvp(tool, args);
                 _exit(127);
         }
         if (waitpid(pid, &status, 0) != pid)

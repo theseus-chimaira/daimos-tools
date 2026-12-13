@@ -1043,7 +1043,7 @@ static int evaluate(const struct options *o, const char *text)
 }
 
 /*
- * Versioned simulator-independent batch protocol. The DXR2 image has
+ * Versioned simulator-independent batch protocol. The DXR image has
  * already been linked at its final address. Backends must report a real
  * stop reason and exactly one word per requested address.
  */

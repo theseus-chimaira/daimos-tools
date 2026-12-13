@@ -711,7 +711,7 @@ write_dxr(const kword_t *path, int pure_request, int rt_required,
         if (fd < 0)
                 return -1;
         flags = rt_required ? NL_DXR_F_RT_REQUIRED : 0UL;
-        h[0] = nd_magic("DXR2  ");
+        h[0] = nd_magic("DXR   ");
         h[0] = nd_halves(nd_lh(h[0]), entry);
         h[1] = nd_halves(iw, (nl_bss_words & NL_DXR_BSS_MASK) | flags);
         h[2] = nd_halves(nl_text_words, stack_words);
@@ -868,7 +868,7 @@ main(int argc, kword_t **argv)
          * mistaken for a successful native link. */
         fd = dsys_open(out, SYS_O_RDONLY);
         if (fd < 0 || nd_read_at(fd, 0UL, &h, 1U) != 0 ||
-            nd_lh(h) != nd_lh(nd_magic("DXR2  "))) {
+            nd_lh(h) != nd_lh(nd_magic("DXR   "))) {
                 if (fd >= 0) (void)dsys_close(fd);
                 return 1;
         }

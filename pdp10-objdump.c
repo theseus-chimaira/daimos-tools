@@ -55,6 +55,27 @@ static void print_word(struct dobj_word w)
     printf("%06lo,,%06lo", w.lh & HALF_MASK, w.rh & HALF_MASK);
 }
 
+static struct dobj_word sixbit_word(const char *s)
+{
+    struct dobj_word w;
+    unsigned long long v;
+    unsigned int i;
+
+    v = 0ULL;
+    for (i = 0U; i < 6U; i++) {
+        unsigned int c = s[i] == '\0' ? ' ' : (unsigned int)(unsigned char)s[i];
+        v = (v << 6) | ((c - 040U) & 077U);
+    }
+    w.lh = (unsigned long)((v >> 18) & HALF_MASK);
+    w.rh = (unsigned long)(v & HALF_MASK);
+    return w;
+}
+
+static int word_equal(struct dobj_word a, struct dobj_word b)
+{
+    return a.lh == b.lh && a.rh == b.rh;
+}
+
 static void disassemble_word(unsigned long addr, struct dobj_word w)
 {
     unsigned int op;
@@ -94,6 +115,13 @@ static void dump_header(const struct dobj_object *obj)
            obj->symbol_count, obj->reloc_count);
     if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED)
         printf("integer ABI: %d\n", obj->integer_abi);
+    if (obj->data_words >= 3UL &&
+        word_equal(obj->data[0], sixbit_word("MRES1 "))) {
+        unsigned long initialized = obj->data[1].lh & HALF_MASK;
+        unsigned long bss = obj->data[1].rh & HALF_MASK;
+        printf("mres: initialized=%lu bss=%lu resident=%lu\n",
+               initialized, bss, initialized + bss);
+    }
 }
 
 static void dump_symbols(const struct dobj_object *obj)
@@ -123,11 +151,16 @@ static void dump_relocs(const struct dobj_object *obj)
         r = &obj->relocs[i];
         printf("%s+%06lo type=%d ", section_name(r->loc_sec),
                r->offset & HALF_MASK, r->type);
-        if (r->type == DOBJ_RELOC_LOCAL_RH18 ||
-            r->type == DOBJ_RELOC_LOCAL_LH18)
+        if (r->type == DOBJ_RELOC_WORD36 && r->target_sec != DOBJ_SEC_ABS)
+            printf("target=%s+%06lo", section_name(r->target_sec), r->symbol);
+        else if (r->type == DOBJ_RELOC_LOCAL_RH18 ||
+            r->type == DOBJ_RELOC_LOCAL_LH18 ||
+            r->type == DOBJ_RELOC_LOCAL_ADDR30)
             printf("target=%s", section_name(r->target_sec));
         else if ((r->type == DOBJ_RELOC_SYMBOL_RH18 ||
-                  r->type == DOBJ_RELOC_SYMBOL_LH18) &&
+                  r->type == DOBJ_RELOC_SYMBOL_LH18 ||
+                  r->type == DOBJ_RELOC_SYMBOL_ADDR30 ||
+                  r->type == DOBJ_RELOC_WORD36) &&
                  r->symbol > 0UL && r->symbol <= obj->symbol_count)
             printf("symbol=%s", obj->symbols[r->symbol - 1UL].name);
         else
@@ -214,8 +247,11 @@ int main(int argc, char **argv)
     }
     fclose(f);
 
-    if (show_header)
+    if (show_header) {
+        if (obj.format == DOBJ_FORMAT_ADDR30)
+            printf("format: DOBJ2\n");
         dump_header(&obj);
+    }
     if (show_symbols)
         dump_symbols(&obj);
     if (show_relocs)

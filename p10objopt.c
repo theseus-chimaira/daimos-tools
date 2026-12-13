@@ -1,5 +1,5 @@
 /*
- * p10super - conservative host-side PDP-10 scheduling similarity analyzer.
+ * p10objopt - conservative host-side PDP-10 scheduling similarity analyzer.
  *
  * This first experimental pass deliberately handles only instructions whose
  * AC dataflow is simple and whose effective address cannot hide a dependency.
@@ -300,7 +300,7 @@ build_blocks(const struct dobj_object *o, struct block **out)
 static void
 usage(void)
 {
-        fprintf(stderr, "usage: p10super [--peephole-only] object.dobj ...\n");
+        fprintf(stderr, "usage: p10objopt [--peephole-only] object.dobj ...\n");
 }
 
 static const struct dobj_reloc *
@@ -2152,19 +2152,19 @@ main(int argc, char **argv)
                 in[ai].name = argv[ai + first];
                 f = fopen(in[ai].name, "rb");
                 if (f == NULL || dobj_read(f, &in[ai].obj) != 0) {
-                        fprintf(stderr, "p10super: cannot read %s\n", in[ai].name);
+                        fprintf(stderr, "p10objopt: cannot read %s\n", in[ai].name);
                         if (f != NULL) fclose(f);
                         return 1;
                 }
                 fclose(f);
 #ifdef DOBJ_FORMAT_ADDR30
                 if (in[ai].obj.format == DOBJ_FORMAT_ADDR30) {
-                        fprintf(stderr, "p10super: DOBJ2 is not supported yet: %s\n",
+                        fprintf(stderr, "p10objopt: DOBJ2 is not supported yet: %s\n",
                             in[ai].name);
                         return 1;
                 }
                 if (in[ai].obj.format == DOBJ_FORMAT_WORD36) {
-                        fprintf(stderr, "p10super: DOBJ3 is not supported yet: %s\n",
+                        fprintf(stderr, "p10objopt: DOBJ3 is not supported yet: %s\n",
                             in[ai].name);
                         return 1;
                 }
@@ -2519,7 +2519,7 @@ main(int argc, char **argv)
                         if (candidate_add(&candidate, &candidate_count,
                             &candidate_cap, kind, i, j, &r[i], &r[j],
                             aorder, border, amap, fold_save, span) != 0) {
-                                fprintf(stderr, "p10super: out of memory\n");
+                                fprintf(stderr, "p10objopt: out of memory\n");
                                 return 1;
                         }
                         if (sched)
@@ -2550,7 +2550,7 @@ main(int argc, char **argv)
         memset(&plan_score, 0, sizeof(plan_score));
         if (select_global_candidates(candidate, candidate_count, &selected,
             &plan_score) != 0) {
-                fprintf(stderr, "p10super: out of memory\n");
+                fprintf(stderr, "p10objopt: out of memory\n");
                 return 1;
         }
         printf("GLOBAL-PLAN: %lu/%lu CANDIDATES; EXPECTED-FOLD-SAVE-SCORE %lu; "

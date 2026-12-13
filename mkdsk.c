@@ -18,7 +18,7 @@
 #define HALF_MASK 0777777U
 #define SECTOR_WORDS 0200U
 #define DEFAULT_SECTORS 02000U
-#define DSK270_SECTORS   0130000U
+#define MAX_SECTORS 0130000U
 #define SCAN_LIMIT 0200U
 #define MAX_MEMBERS 4U
 #define DB0_BAD_RUNS 040U
@@ -52,6 +52,8 @@
 #define D6FS_LAYOUT_LOGSTORE_BLOCKS 015U
 #define D6FS_LAYOUT_BADMAP_START 016U
 #define D6FS_LAYOUT_BADMAP_BLOCKS 017U
+#define D6FS_LAYOUT_FLAGS_WORD 020U
+#define D6FS_LAYOUT_F_EXPLICIT 1U
 
 struct bad_run {
         unsigned start;
@@ -279,6 +281,9 @@ static void make_dbx(unsigned long long *words, unsigned mask,
                 words[D6FS_LAYOUT_LOGSTORE_BLOCKS] = logstore_blocks;
                 words[D6FS_LAYOUT_BADMAP_START] = badmap_start;
                 words[D6FS_LAYOUT_BADMAP_BLOCKS] = badmap_blocks;
+                /* The reserved ranges are explicit even if every length
+                 * is zero (e.g. the transient auxiliary-drum image). */
+                words[D6FS_LAYOUT_FLAGS_WORD] = D6FS_LAYOUT_F_EXPLICIT;
         }
 }
 
@@ -435,7 +440,7 @@ int main(int argc, char **argv)
                         if (*q == '\0')
                                 usage();
                         v = strtoul(q, &end, 0);
-                        if (end == q || v == 0UL || v > DSK270_SECTORS ||
+                        if (end == q || v == 0UL || v > MAX_SECTORS ||
                             (u + 1U < n && *end != ',') ||
                             (u + 1U == n && *end != '\0'))
                                 usage();

@@ -5,15 +5,15 @@ TOOLCHAIN AND FOR DAIMOS IMAGE AND STORAGE FORMATS.  THE REPOSITORY WAS
 FORMERLY NAMED PDP10-TOOLS; INSTALLED COMPATIBILITY PROGRAM NAMES ARE RETAINED
 WHERE THEY ARE PART OF THE TOOLCHAIN INTERFACE.
 
-## p10super
+## p10objopt
 
-`p10super` is a host-side PDP-10 scheduling-similarity analyzer used to
+`p10objopt` is a host-side PDP-10 scheduling-similarity analyzer used to
 discover source-layout changes which may expose additional exact `p10fold`
 opportunities. It models a conservative subset of PDP-10 register, memory,
 half-word, compare and test semantics, and searches legal instruction
 schedules within bounded straight-line regions.
 
-For proven one-word peepholes, `p10super` emits `REWRITE` records with a
+For proven one-word peepholes, `p10objopt` emits `REWRITE` records with a
 symbol-relative source location, the original and replacement assembler form,
 the exact one-word saving, zero execution-cost delta, and the legality proof.
 For scheduling-equivalent regions it emits `REORDER` records naming both fold
@@ -41,7 +41,7 @@ JUMP/AOJ/SOJ conditions are complementary and whose successors are therefore
 exchanged. Neither advisory class is folded directly; changed source must still
 assemble and pass the exact relocation-aware `p10fold` checks.
 
-After pair discovery, `p10super` builds a global normalization plan.  Each
+After pair discovery, `p10objopt` builds a global normalization plan.  Each
 candidate records the concrete final order, zero-form normalization, and any
 region-local AC renaming required on both source ranges.  An exact branch-and-
 bound selector rejects overlapping contradictory actions while allowing the

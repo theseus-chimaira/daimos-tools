@@ -5,11 +5,11 @@ INCLUDEDIR = ${PDP10_PREFIX}/include
 CC = cc
 CFLAGS = -O2
 
-TOOLS = d6lz mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10super mkinitfs0 mkbootbanner sixmd-check img2dpic
+TOOLS = d6lz mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
 ALIASES = pdp10-dec-none-darc pdp10-dec-none-objdump mkinitfs
 SIMH_INIS = simh/pdp6.ini simh/pdp10-ka.ini simh/pdp10-ki.ini simh/pdp10-kl.ini simh/pdp10-ks.ini
 SIMH_NAMES = pdp6.ini pdp10-ka.ini pdp10-ki.ini pdp10-kl.ini pdp10-ks.ini
-STALE_TOOLS = pdp10-dec-none-ar pdp10-dec-none-ranlib dxr2rim mkrim mkrim.py p10bare p10bare.py
+STALE_TOOLS = p10super pdp10-dec-none-ar pdp10-dec-none-ranlib dxr2rim mkrim mkrim.py p10bare p10bare.py
 
 DAIMOS_REPO ?= ../DAIMOS
 DAIMOS_REPO_ABS := $(abspath ${DAIMOS_REPO})
@@ -83,11 +83,11 @@ mkdt: mkdt.c
 dta2dtr: dta2dtr.c
 	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ dta2dtr.c
 
-mktsfs: mktsfs.c tsfs-format.c tsfs-format.h d6lz-codec.c d6lz-codec.h
-	${CC} ${CFLAGS} -std=c99 -o $@ mktsfs.c tsfs-format.c d6lz-codec.c
+mktsfs: mktsfs.c tsfs-format.c tsfs-format.h d6block-codec-v1452.c d6block-codec-v1452.h
+	${CC} ${CFLAGS} -std=c99 -o $@ mktsfs.c tsfs-format.c d6block-codec-v1452.c
 
-tsfscheck: tsfscheck.c tsfs-format.c tsfs-format.h d6lz-codec.c d6lz-codec.h
-	${CC} ${CFLAGS} -std=c99 -o $@ tsfscheck.c tsfs-format.c d6lz-codec.c
+tsfscheck: tsfscheck.c tsfs-format.c tsfs-format.h d6block-codec-v1452.c d6block-codec-v1452.h
+	${CC} ${CFLAGS} -std=c99 -o $@ tsfscheck.c tsfs-format.c d6block-codec-v1452.c
 
 mkstream: mkstream.c
 	${CC} ${CFLAGS} -o $@ mkstream.c
@@ -98,7 +98,7 @@ mktap: mktap.c
 words2pt: words2pt.c
 	${CC} ${CFLAGS} -o $@ words2pt.c
 
-dlink: dlink.c dobj.c dobj.h
+dlink: dlink.c dobj.c dobj.h p10stack-policy-v20261212-2.inc dlink-strip-v1.inc
 	${CC} ${CFLAGS} -o $@ dlink.c dobj.c
 
 darc: darc.c dobj.c dobj.h
@@ -156,8 +156,8 @@ ${NATIVE_BUILD_DIR}/objdump.dxr: ${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/objdump_na
 p10fold: p10fold.c dobj.c dobj.h
 	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10fold.c dobj.c
 
-p10super: p10super.c dobj.c dobj.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10super.c dobj.c
+p10objopt: p10objopt.c dobj.c dobj.h
+	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10objopt.c dobj.c
 
 mkinitfs0: mkinitfs0.c
 	${CC} ${CFLAGS} -o $@ mkinitfs0.c
@@ -169,8 +169,8 @@ img2dpic: img2dpic.py
 	cp img2dpic.py img2dpic
 	chmod 755 img2dpic
 
-sixmd-check: sixmd-check.c
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ sixmd-check.c
+sixmd-check: sixmd-check.c sixmd-desc-v189.c sixmd-desc-v189.h sixmd-bundle-v192.h
+	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ sixmd-check.c sixmd-desc-v189.c
 
 clean:
 	rm -f ${TOOLS} *.o
@@ -220,7 +220,7 @@ install-built-v1:
 	install -m 755 p10perf-ks10-seq-v2.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq-v2"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference-v1"
 	install -m 644 p10perf-reference-v1/*-v1.tsv "${DESTDIR}${DATADIR}/p10perf-reference-v1/"
-	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/legacy-p10run-owner-v1.txt"
+	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/p10run-bootstrap-owner-v2.txt"
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
 	ln -sf mkinitfs0 "${DESTDIR}${BINDIR}/mkinitfs"
