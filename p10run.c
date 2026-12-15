@@ -1008,7 +1008,10 @@ static int evaluate(const struct options *o, const char *text)
 {
     static const char *bad[] = {
         "Format error", "Non-existent memory", "Unknown command",
-        "Invalid argument", "Command not allowed", "Illegal instruction"
+        "Invalid argument", "Command not allowed", "Illegal instruction",
+        /* A budget stop is not completion, even if an initialized
+         * result word still matches the expected value. */
+        "Step expired", "Time expired"
     };
     int failures;
     int i;
