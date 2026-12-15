@@ -7,7 +7,7 @@
  * from the resulting files. No whole image or symbol table is retained.
  *
  * Host container I/O and process launch are isolated here; the native
- * port must use word streams, S6REC maps and native DLINK.
+ * frontend uses native word streams, DOBJ symbols and native DLINK.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -20,20 +20,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "dobj.h"
-#include "ovlhash.h"
+#include "ovlpack-core.h"
 
-#define MASK 0777777777777UL
-#define HALF 0777777UL
-#define MAGIC 0445766540000UL
-#define DXR 0447062UL
-#define ORIGIN 020UL
-#define MAX_COUNT 16U
-#define HEADER 4U
-#define RECORD 4U
-#define MANIFEST (HEADER+MAX_COUNT*RECORD)
 #define PATH_SIZE 4096U
 
-typedef unsigned long word;
 struct options {
     const char *placeholder, *map, *image, *bundle, *final_map, *final_image;
     const char *linker, *out, *symbol, *window, *order_spec;
@@ -41,9 +31,6 @@ struct options {
     unsigned int count, objects_count, tail_count;
     word capacity, budget;
     int dynamic;
-};
-struct layout {
-    word image, bss, text, stack, extent, base, manifest, words;
 };
 static struct options opt;
 static word manifest[MANIFEST], limits[MAX_COUNT];
@@ -70,26 +57,47 @@ static void close_file(FILE *f)
 {
     if (fclose(f)!=0) die("file close failed");
 }
-static word read_word(FILE *f)
+int ovl_read(ovl_file f, word *dst, unsigned int n)
 {
     struct dobj_word w;
-    if (dobj_read_word(f,&w)!=0) die("short or noncanonical container word");
-    return (w.lh<<18)|w.rh;
+    unsigned int i;
+    for (i = 0U; i < n; ++i) {
+        if (dobj_read_word(f, &w) != 0)
+            return -1;
+        dst[i] = (w.lh << 18) | w.rh;
+    }
+    return 0;
 }
-static void write_word(FILE *f,word w)
+
+int ovl_write(ovl_file f, const word *src, unsigned int n)
 {
-    if (w>MASK || dobj_write_word(f,dobj_word_halves(w>>18,w&HALF))!=0)
-        die("word write failed");
+    unsigned int i;
+    word w;
+    for (i = 0U; i < n; ++i) {
+        w = src[i];
+        if (w > MASK ||
+            dobj_write_word(f, dobj_word_halves(w >> 18, w & HALF)) != 0)
+            return -1;
+    }
+    return 0;
 }
-static void seek_word(FILE *f,word n)
+
+int ovl_seek(ovl_file f, word n)
 {
-    if (n>HALF*2UL || fseek(f,(long)(n*8UL),SEEK_SET)!=0)
-        die("word seek failed");
+    return n > HALF * 2UL || fseek(f, (long)(n * 8UL), SEEK_SET) != 0 ? -1 : 0;
 }
-static void end_file(FILE *f)
+
+int ovl_end(ovl_file f)
 {
-    if (fgetc(f)!=EOF || ferror(f)) die("unexpected file tail");
+    return fgetc(f) != EOF || ferror(f) ? -1 : 0;
 }
+
+static void check(const char *error)
+{
+    if (error != 0)
+        die(error);
+}
+
 static word number(const char *s,int base)
 {
     char *end;
@@ -169,67 +177,24 @@ static void compare_maps(void)
     if (n!=m) die("resident symbol count changed");
     close_file(a); close_file(b);
 }
-static struct layout dxr_layout(FILE *f,int resident)
+static struct layout resident_layout(const char *map, const char *image,
+                                     word cap, unsigned int count)
 {
+    FILE *f = open_file(image, "rb"), *m = open_file(map, "r");
     struct layout l;
-    word h=read_word(f), sizes=read_word(f), ts=read_word(f), i;
-    if ((h>>18)!=DXR) die("invalid DXR magic");
-    l.image=sizes>>18; l.bss=sizes&077777UL;
-    l.text=ts>>18; l.stack=ts&HALF;
-    if (!l.image || l.text>l.image || !l.stack || l.stack>1024UL)
-        die("invalid DXR extent");
-    if (resident) {
-        if (sizes&(HALF^077777UL)) die("resident must be private");
-    } else if ((h&HALF)>=l.image || l.bss || l.text!=l.image)
-        die("overlay must contain fixed-base TEXT only");
-    l.words=3+l.image+(l.image+35)/36;
-    /* Check every container word and exact zero relocation map. */
-    for (i=0;i<l.image;++i) (void)read_word(f);
-    for (;i<l.words-3;++i)
-        if (read_word(f)) die("DXR contains relocation bits");
-    end_file(f);
-    l.extent=l.base=l.manifest=0;
-    return l;
-}
-static struct layout resident_layout(const char *map,const char *image,
-                                     word cap,unsigned int count)
-{
-    FILE *f=open_file(image,"rb"), *m=open_file(map,"r");
-    struct layout l=dxr_layout(f,1);
-    word mark=map_required(m,opt.symbol);
-    if (map_required(m,"_start")!=ORIGIN || mark<ORIGIN)
-        die("resident must have origin 020 and a valid manifest");
-    l.manifest=mark-ORIGIN+3UL;
-    if (l.manifest+HEADER+count*RECORD>l.image+3UL)
-        die("manifest outside resident image");
-    l.extent=(ORIGIN+l.image+l.bss+l.stack+1023UL)&~1023UL;
-    l.base=opt.dynamic?l.extent:map_required(m,opt.window);
-    if (!cap || l.base>=040000UL || cap>040000UL-l.base)
-        die("overlay window exceeds logical limit");
-    if (!opt.dynamic && (l.base<ORIGIN+l.image ||
-                         l.base+cap>ORIGIN+l.image+l.bss))
-        die("window outside resident BSS");
-    if (opt.dynamic) l.extent=(l.base+cap+1023UL)&~1023UL;
-    if (l.extent>opt.budget) {
-        fprintf(stderr,"ovlpack: rounded resident extent %lu exceeds user budget %lu\n",
-                l.extent,opt.budget);
+    word mark = map_required(m, opt.symbol);
+    word origin = map_required(m, "_start");
+    word base = opt.dynamic ? 0UL : map_required(m, opt.window);
+    check(ovl_dxr_layout(f, 1, &l, 0));
+    check(ovl_resident_layout(&l, origin, mark, base, cap, count, opt.dynamic));
+    if (l.extent > opt.budget) {
+        fprintf(stderr, "ovlpack: rounded resident extent %lu exceeds user budget %lu\n",
+                l.extent, opt.budget);
         exit(1);
     }
     close_file(f); close_file(m);
-    validate_map(map,l.base,cap);
+    validate_map(map, l.base, cap);
     return l;
-}
-static word checksum_step(word h,word v)
-{
-    return (((((h<<5)|(h>>31))&MASK)^v)+010001UL)&MASK;
-}
-static void hash_word(struct ovlhash *s,word v)
-{
-    unsigned int i;
-    for (i=0;i<8U;++i) {
-        ovlhash_byte(s,(unsigned int)(v&255UL));
-        v>>=8;
-    }
 }
 static void hash_map(struct ovlhash *s)
 {
@@ -318,101 +283,80 @@ static void measure_overlay(unsigned int id)
 {
     FILE *f;
     struct layout l;
-    word *r=manifest+HEADER+id*RECORD, i,h=1;
-    overlay_path(input_path,id,"dxr");
-    f=open_file(input_path,"rb");
-    l=dxr_layout(f,0);
-    if (l.image>limits[id]) die("overlay exceeds allowed live-tail bound");
-    rewind(f); r[2]=read_word(f)&HALF; r[1]=l.image;
-    seek_word(f,3);
-    for (i=0;i<l.image;++i) h=checksum_step(h,read_word(f));
-    r[3]=h;
+    word *r = manifest + HEADER + id * RECORD;
+    overlay_path(input_path, id, "dxr");
+    f = open_file(input_path, "rb");
+    check(ovl_dxr_layout(f, 0, &l, &r[3]));
+    if (l.image > limits[id])
+        die("overlay exceeds allowed live-tail bound");
+    r[2] = l.entry;
+    r[1] = l.image;
     close_file(f);
 }
+
 static void build(void)
 {
-    unsigned int n=opt.objects_count,i,j;
-    struct layout l=resident_layout(opt.map,opt.image,opt.capacity,n);
-    word pos=HEADER,*r,h,v,k;
-    FILE *f,*in;
+    unsigned int n = opt.objects_count, i, j;
+    struct layout l = resident_layout(opt.map, opt.image, opt.capacity, n);
+    word zero[HEADER] = {0, 0, 0, 0};
+    FILE *f, *in;
     struct ovlhash sha;
-    configure_order(n,opt.capacity);
-    if (mkdir(opt.out,0777)!=0) file_error(opt.out);
-    for (i=0;i<n;++i) { link_overlay(i,l.base); measure_overlay(i); }
-    for (i=0;i<n;++i) {
-        r=manifest+HEADER+order[i]*RECORD;
-        pos+=RECORD; r[0]=pos; pos+=r[1];
+
+    configure_order(n, opt.capacity);
+    if (mkdir(opt.out, 0777) != 0)
+        file_error(opt.out);
+    for (i = 0U; i < n; ++i) {
+        link_overlay(i, l.base);
+        measure_overlay(i);
     }
-    if (pos>HALF) die("bundle too large");
-    manifest[0]=MAGIC; manifest[2]=(l.base<<18)|opt.capacity;
-    manifest[3]=((word)n<<18)|pos;
+    check(ovl_directory(manifest, order, n, l.base, opt.capacity));
     ovlhash_init(&sha); hash_map(&sha);
-    for (i=HEADER;i<HEADER+n*RECORD;++i) hash_word(&sha,manifest[i]);
-    path_join(output_path,opt.out,"DOVL");
-    f=open_file(output_path,"wb");
-    for (i=0;i<HEADER;++i) write_word(f,0);
-    for (i=0;i<n;++i) {
-        j=order[i]; r=manifest+HEADER+j*RECORD;
-        for (k=0;k<RECORD;++k) { write_word(f,r[k]); hash_word(&sha,r[k]); }
-        overlay_path(input_path,j,"dxr");
-        in=open_file(input_path,"rb"); seek_word(in,3); h=1;
-        for (k=0;k<r[1];++k) {
-            v=read_word(in); h=checksum_step(h,v);
-            write_word(f,v); hash_word(&sha,v);
-        }
-        if (h!=r[3]) die("overlay changed while packing");
+    for (i = HEADER; i < HEADER + n * RECORD; ++i)
+        ovl_hash_word(&sha, manifest[i]);
+    path_join(output_path, opt.out, "DOVL");
+    f = open_file(output_path, "wb");
+    if (ovl_write(f, zero, HEADER) != 0)
+        die("word write failed");
+    for (i = 0U; i < n; ++i) {
+        j = order[i];
+        overlay_path(input_path, j, "dxr");
+        in = open_file(input_path, "rb");
+        check(ovl_emit_payload(in, f, manifest + HEADER + j * RECORD, &sha));
         close_file(in);
     }
-    manifest[1]=ovlhash_identity(&sha);
-    seek_word(f,0);
-    for (i=0;i<HEADER;++i) write_word(f,manifest[i]);
+    manifest[1] = ovlhash_identity(&sha);
+    if (ovl_seek(f, 0UL) != 0 || ovl_write(f, manifest, HEADER) != 0)
+        die("header write failed");
     close_file(f);
-    path_join(output_path,opt.out,"manifest.s");
-    write_manifest(output_path,n);
+    path_join(output_path, opt.out, "manifest.s");
+    write_manifest(output_path, n);
     printf("DOVL: base=%06lo capacity=%lu overlays=%u file_words=%lu identity=%012lo\n",
-           l.base,opt.capacity,n,pos,manifest[1]);
+           l.base, opt.capacity, n, manifest[3] & HALF, manifest[1]);
 }
+
 static void verify(void)
 {
-    FILE *f=open_file(opt.bundle,"rb"), *a,*b;
-    unsigned int i,j,n,k;
-    word pos=HEADER,total,cap,*r,h,v,x,y,idx;
-    struct layout l,m;
-    for (i=0;i<HEADER;++i) manifest[i]=read_word(f);
-    n=(unsigned int)(manifest[3]>>18); total=manifest[3]&HALF;
-    cap=manifest[2]&HALF;
-    if (manifest[0]!=MAGIC || !n || n>MAX_COUNT || !cap ||
-        total<=HEADER+n*RECORD) die("invalid bundle header");
-    configure_order(n,cap);
-    for (i=0;i<n;++i) {
-        j=order[i]; r=manifest+HEADER+j*RECORD;
-        for (k=0;k<RECORD;++k) r[k]=read_word(f);
-        pos+=RECORD;
-        if (r[0]!=pos || !r[1] || r[1]>limits[j] ||
-            r[2]>=r[1] || pos+r[1]>total) die("invalid bundle extent");
-        h=1;
-        for (idx=0;idx<r[1];++idx) h=checksum_step(h,read_word(f));
-        if (h!=r[3]) die("invalid bundle checksum");
-        pos+=r[1];
-    }
-    if (pos!=total) die("unexpected bundle tail");
-    end_file(f); close_file(f);
+    FILE *f = open_file(opt.bundle, "rb"), *a, *b;
+    unsigned int n;
+    word cap;
+    struct layout l, m;
+
+    check(ovl_bundle_header(f, manifest));
+    n = (unsigned int)(manifest[3] >> 18);
+    cap = manifest[2] & HALF;
+    configure_order(n, cap);
+    check(ovl_verify_payloads(f, manifest, order, limits));
+    close_file(f);
     compare_maps();
-    l=resident_layout(opt.map,opt.image,cap,n);
-    m=resident_layout(opt.final_map,opt.final_image,cap,n);
-    if (manifest[2]>>18!=l.base || l.base!=m.base ||
-        l.manifest!=m.manifest || l.extent!=m.extent || l.words!=m.words)
+    l = resident_layout(opt.map, opt.image, cap, n);
+    m = resident_layout(opt.final_map, opt.final_image, cap, n);
+    if (manifest[2] >> 18 != l.base || l.base != m.base ||
+        l.manifest != m.manifest || l.extent != m.extent || l.words != m.words)
         die("resident layout changed");
-    a=open_file(opt.image,"rb"); b=open_file(opt.final_image,"rb");
-    for (idx=0;idx<l.words;++idx) {
-        x=read_word(a); y=read_word(b);
-        if (idx>=l.manifest && idx<l.manifest+HEADER+n*RECORD) {
-            v=manifest[idx-l.manifest];
-            if (x || y!=v) die("incorrect resident manifest");
-        } else if (x!=y) die("resident relink changed more than manifest words");
-    }
-    end_file(a); end_file(b); close_file(a); close_file(b);
-    printf("DOVL resident verified: rounded user extent %lu words\n",l.extent);
+    a = open_file(opt.image, "rb"); b = open_file(opt.final_image, "rb");
+    check(ovl_verify_relink(a, b, &l, manifest));
+    close_file(a); close_file(b);
+    printf("DOVL resident verified: rounded user extent %lu words\n", l.extent);
 }
 static const char *value(int argc,char **argv,int *i)
 {

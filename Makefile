@@ -10,7 +10,7 @@ TOOLS = ovlpack d6lz mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2d
 ALIASES = pdp10-dec-none-darc pdp10-dec-none-objdump mkinitfs
 SIMH_INIS = simh/pdp6.ini simh/pdp10-ka.ini simh/pdp10-ki.ini simh/pdp10-kl.ini simh/pdp10-ks.ini
 SIMH_NAMES = pdp6.ini pdp10-ka.ini pdp10-ki.ini pdp10-kl.ini pdp10-ks.ini
-STALE_TOOLS = p10super pdp10-dec-none-ar pdp10-dec-none-ranlib dxr2rim mkrim mkrim.py p10bare p10bare.py
+STALE_TOOLS = p10super pdp10-dec-none-ar pdp10-dec-none-ranlib dxr2rim mkrim mkrim.py p10bare p10bare.py p10perf-source-cache-reversed p10perf-ks10-seq-dec p10perf-source-word-layout p10perf-dskfa-word-layout
 
 DAIMOS_REPO ?= ../DAIMOS
 DAIMOS_REPO_ABS := $(abspath ${DAIMOS_REPO})
@@ -54,8 +54,8 @@ native-manual-check: ${NATIVE_MANUALS}
 	${SIXMD_CHECK} DLINK.SIXMD DLINK
 	${SIXMD_CHECK} OBJDUMP.SIXMD OBJDUMP
 
-ovlpack: ovlpack.c ovlhash.c ovlhash.h dobj.c dobj.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ ovlpack.c ovlhash.c dobj.c
+ovlpack: ovlpack.c ovlpack-core.c ovlhash.c ovlpack-core.h ovlhash.h dobj.c dobj.h
+	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ ovlpack.c ovlpack-core.c ovlhash.c dobj.c
 
 d6lz: d6lz.c
 	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ d6lz.c
@@ -120,6 +120,24 @@ pdp10-objdump: pdp10-objdump.c dobj.c dobj.h
 ${NATIVE_BUILD_DIR}/%.s: native/%.c native/dobj_native.h
 	mkdir -p ${NATIVE_BUILD_DIR}
 	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${NATIVE_CPPFLAGS} -S $< -o $@
+
+# Use the canonical DAIMOS object/word I/O interface for OVLPACK.
+OVLPACK_NATIVE_FLAGS = ${NATIVE_CPPFLAGS} -I${DAIMOS_REPO_ABS}/userland/toolchain -I. -DOVLPACK_NATIVE
+
+.PHONY: native-ovlpack-core
+native-ovlpack-core: ${NATIVE_BUILD_DIR}/ovlpack-core.dobj ${NATIVE_BUILD_DIR}/ovlpack_io.dobj ${NATIVE_BUILD_DIR}/ovlhash.dobj
+
+${NATIVE_BUILD_DIR}/ovlpack-core.s: ovlpack-core.c ovlpack-core.h ovlhash.h
+	mkdir -p ${NATIVE_BUILD_DIR}
+	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${OVLPACK_NATIVE_FLAGS} -S $< -o $@
+
+${NATIVE_BUILD_DIR}/ovlpack_io.s: native/ovlpack_io.c ovlpack-core.h ovlhash.h ${DAIMOS_REPO}/userland/toolchain/dobj.h
+	mkdir -p ${NATIVE_BUILD_DIR}
+	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${OVLPACK_NATIVE_FLAGS} -S $< -o $@
+
+${NATIVE_BUILD_DIR}/ovlhash.s: ovlhash.c ovlhash.h
+	mkdir -p ${NATIVE_BUILD_DIR}
+	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${OVLPACK_NATIVE_FLAGS} -S $< -o $@
 
 ${NATIVE_BUILD_DIR}/dobj-native.s: native/dobj_native.c native/dobj_native.h
 	mkdir -p ${NATIVE_BUILD_DIR}
@@ -215,12 +233,8 @@ install-built:
 	install -m 644 p10perf-ki10.cjs "${DESTDIR}${BINDIR}/p10perf-ki10.cjs"
 	install -m 755 p10perf.py "${DESTDIR}${BINDIR}/p10perf"
 	install -m 755 p10perf-ks10-rtl-batch.py "${DESTDIR}${BINDIR}/p10perf-ks10-rtl-batch"
-	install -m 755 p10perf-source-cache-reversed.py "${DESTDIR}${BINDIR}/p10perf-source-cache-reversed"
-	install -m 755 p10perf-source-word-layout.py "${DESTDIR}${BINDIR}/p10perf-source-word-layout"
-	install -m 755 p10perf-dskfa-word-layout.py "${DESTDIR}${BINDIR}/p10perf-dskfa-word-layout"
 	install -m 755 p10perf-source.py "${DESTDIR}${BINDIR}/p10perf-source"
 	install -m 755 p10perf-dskfa.py "${DESTDIR}${BINDIR}/p10perf-dskfa"
-	install -m 755 p10perf-ks10-seq-dec.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq-dec"
 	install -m 755 p10perf-ks10-seq.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference"
 	install -m 644 p10perf-reference/*.tsv "${DESTDIR}${DATADIR}/p10perf-reference/"
