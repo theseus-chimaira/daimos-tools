@@ -32,27 +32,26 @@ NATIVE_CPPFLAGS = \
 	-I${DAIMOS_REPO_ABS}/system/kernel/storage \
 	-I${DAIMOS_REPO_ABS}/userland/libc \
 	-I${PDP10_PREFIX}/include
-NATIVE_COMMON = \
-	${NATIVE_BUILD_DIR}/crt0.dobj \
-	${NATIVE_BUILD_DIR}/syscall.dobj \
-	${NATIVE_BUILD_DIR}/syscall-helpers.dobj \
-	${NATIVE_BUILD_DIR}/u.dobj \
-	${NATIVE_BUILD_DIR}/dobj-native.dobj
-NATIVE_PROGRAMS = ${NATIVE_BUILD_DIR}/darc.dxr \
-	${NATIVE_BUILD_DIR}/dlink.dxr ${NATIVE_BUILD_DIR}/objdump.dxr
-NATIVE_MANUALS = DARC.SIXMD DLINK.SIXMD OBJDUMP.SIXMD
+# Native object tools have one implementation and one build graph in DAIMOS.
+NATIVE_PROGRAMS = ${NATIVE_BUILD_ABS}/darc.dxr \
+	${NATIVE_BUILD_ABS}/dlink.dxr ${NATIVE_BUILD_ABS}/objdump.dxr
+NATIVE_MANUAL_DIR = ${DAIMOS_REPO_ABS}/userland/manual
+NATIVE_MANUAL_NAMES = DARC DLINK OBJDUMP
 
 all: ${TOOLS}
 
-.PHONY: native native-check
+.PHONY: native native-manual-check
 
-native: native-manual-check ${NATIVE_PROGRAMS}
+native: native-manual-check
+	${MAKE} -C "${DAIMOS_REPO_ABS}/userland" COMPILER=kcc \
+		USERLAND_BUILD="${NATIVE_BUILD_ABS}" PDP10_PREFIX="${PDP10_PREFIX}" \
+		KCC="${PDP10_KCC}" KCCFLAGS="${NATIVE_KCCFLAGS}" \
+		DAS="${PDP10_DAS}" DLINK="${PDP10_DLINK}" ${NATIVE_PROGRAMS}
 
-.PHONY: native-manual-check
-native-manual-check: ${NATIVE_MANUALS}
-	${SIXMD_CHECK} DARC.SIXMD DARC
-	${SIXMD_CHECK} DLINK.SIXMD DLINK
-	${SIXMD_CHECK} OBJDUMP.SIXMD OBJDUMP
+native-manual-check:
+	@set -e; for name in ${NATIVE_MANUAL_NAMES}; do \
+	    "${SIXMD_CHECK}" "${NATIVE_MANUAL_DIR}/$$name.SIXMD" "$$name"; \
+	done
 
 ovlpack: ovlpack.c ovlpack-core.c ovlhash.c ovlpack-core.h ovlhash.h dobj.c dobj.h
 	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ ovlpack.c ovlpack-core.c ovlhash.c dobj.c
@@ -117,10 +116,6 @@ p10job: p10job.c
 pdp10-objdump: pdp10-objdump.c dobj.c dobj.h
 	${CC} ${CFLAGS} -o $@ pdp10-objdump.c dobj.c
 
-${NATIVE_BUILD_DIR}/%.s: native/%.c native/dobj_native.h
-	mkdir -p ${NATIVE_BUILD_DIR}
-	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${NATIVE_CPPFLAGS} -S $< -o $@
-
 # Use the canonical DAIMOS object/word I/O interface for OVLPACK.
 OVLPACK_NATIVE_FLAGS = ${NATIVE_CPPFLAGS} -I${DAIMOS_REPO_ABS}/userland/toolchain -I. -DOVLPACK_NATIVE
 
@@ -139,41 +134,8 @@ ${NATIVE_BUILD_DIR}/ovlhash.s: ovlhash.c ovlhash.h
 	mkdir -p ${NATIVE_BUILD_DIR}
 	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${OVLPACK_NATIVE_FLAGS} -S $< -o $@
 
-${NATIVE_BUILD_DIR}/dobj-native.s: native/dobj_native.c native/dobj_native.h
-	mkdir -p ${NATIVE_BUILD_DIR}
-	${PDP10_KCC} ${NATIVE_KCCFLAGS} ${NATIVE_CPPFLAGS} -S $< -o $@
-
-${NATIVE_BUILD_DIR}/u.s: ${DAIMOS_REPO}/userland/libc/u.c
-	mkdir -p ${NATIVE_BUILD_DIR}
-	cd ${DAIMOS_REPO_ABS}/userland && ${PDP10_KCC} ${NATIVE_KCCFLAGS} \
-		${NATIVE_CPPFLAGS} -S libc/u.c -o ${NATIVE_BUILD_ABS}/u.s
-
 ${NATIVE_BUILD_DIR}/%.dobj: ${NATIVE_BUILD_DIR}/%.s
 	${PDP10_DAS} -F -C -O $@ $<
-
-${NATIVE_BUILD_DIR}/crt0.dobj: ${DAIMOS_REPO}/userland/libc/crt0.s
-	mkdir -p ${NATIVE_BUILD_DIR}
-	${PDP10_DAS} -F -C -O $@ $<
-
-${NATIVE_BUILD_DIR}/syscall.dobj: ${DAIMOS_REPO}/userland/libc/syscall.s
-	mkdir -p ${NATIVE_BUILD_DIR}
-	${PDP10_DAS} -F -C -O $@ $<
-
-${NATIVE_BUILD_DIR}/syscall-helpers.dobj: ${DAIMOS_REPO}/userland/libc/syscall_helpers.s
-	mkdir -p ${NATIVE_BUILD_DIR}
-	${PDP10_DAS} -F -C -O $@ $<
-
-${NATIVE_BUILD_DIR}/darc.dxr: ${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/darc_native.dobj
-	${PDP10_DLINK} --daimos-uuo-relax -b 020 -o $@ -M ${NATIVE_BUILD_DIR}/darc.map \
-		${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/darc_native.dobj
-
-${NATIVE_BUILD_DIR}/dlink.dxr: ${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/dlink_native.dobj
-	${PDP10_DLINK} --daimos-uuo-relax -b 020 -o $@ -M ${NATIVE_BUILD_DIR}/dlink.map \
-		${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/dlink_native.dobj
-
-${NATIVE_BUILD_DIR}/objdump.dxr: ${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/objdump_native.dobj
-	${PDP10_DLINK} --daimos-uuo-relax -b 020 -o $@ -M ${NATIVE_BUILD_DIR}/objdump.map \
-		${NATIVE_COMMON} ${NATIVE_BUILD_DIR}/objdump_native.dobj
 
 p10fold: p10fold.c dobj.c dobj.h
 	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10fold.c dobj.c
