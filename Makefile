@@ -5,8 +5,12 @@ INCLUDEDIR = ${PDP10_PREFIX}/include
 MANDIR ?= ${PDP10_PREFIX}/share/man
 CC = cc
 CFLAGS = -O2
+PKG_CONFIG ?= pkg-config
+MAGICKWAND_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags MagickWand)
+MAGICKWAND_LIBS ?= $(shell $(PKG_CONFIG) --libs MagickWand)
+HOST_CFLAGS = ${CFLAGS} -std=c99 -Wall -Wextra -Werror
 
-TOOLS = ovlpack d6lz mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
+TOOLS = ovlpack d6lz d6block mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
 ALIASES = pdp10-dec-none-darc pdp10-dec-none-objdump mkinitfs
 SIMH_INIS = simh/pdp6.ini simh/pdp10-ka.ini simh/pdp10-ki.ini simh/pdp10-kl.ini simh/pdp10-ks.ini
 SIMH_NAMES = pdp6.ini pdp10-ka.ini pdp10-ki.ini pdp10-kl.ini pdp10-ks.ini
@@ -54,67 +58,70 @@ native-manual-check:
 	done
 
 ovlpack: ovlpack.c ovlpack-core.c ovlhash.c ovlpack-core.h ovlhash.h dobj.c dobj.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ ovlpack.c ovlpack-core.c ovlhash.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ ovlpack.c ovlpack-core.c ovlhash.c dobj.c
 
 d6lz: d6lz.c
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ d6lz.c
+	${CC} ${HOST_CFLAGS} -o $@ d6lz.c
+
+d6block: d6block.c d6block-codec.c d6block-codec.h
+	${CC} ${HOST_CFLAGS} -o $@ d6block.c d6block-codec.c
 
 mkdsk: mkdsk.c
-	${CC} ${CFLAGS} -o $@ mkdsk.c
+	${CC} ${HOST_CFLAGS} -o $@ mkdsk.c
 
 mkd6fs: mkd6fs.c d6maint.c d6maint.h
-	${CC} ${CFLAGS} -o $@ mkd6fs.c d6maint.c
+	${CC} ${HOST_CFLAGS} -o $@ mkd6fs.c d6maint.c
 
 d6fsck: d6fsck.c
-	${CC} ${CFLAGS} -o $@ d6fsck.c
+	${CC} ${HOST_CFLAGS} -o $@ d6fsck.c
 
 packfs: packfs.c d6maint.c d6maint.h
-	${CC} ${CFLAGS} -o $@ packfs.c d6maint.c
+	${CC} ${HOST_CFLAGS} -o $@ packfs.c d6maint.c
 
 d6bad: d6bad.c d6maint.c d6maint.h
-	${CC} ${CFLAGS} -o $@ d6bad.c d6maint.c
+	${CC} ${HOST_CFLAGS} -o $@ d6bad.c d6maint.c
 
 logstore: logstore.c d6maint.c d6maint.h
-	${CC} ${CFLAGS} -o $@ logstore.c d6maint.c
+	${CC} ${HOST_CFLAGS} -o $@ logstore.c d6maint.c
 
 d6swap: d6swap.c d6maint.c d6maint.h
-	${CC} ${CFLAGS} -o $@ d6swap.c d6maint.c
+	${CC} ${HOST_CFLAGS} -o $@ d6swap.c d6maint.c
 
 mkdt: mkdt.c
-	${CC} ${CFLAGS} -o $@ mkdt.c
+	${CC} ${HOST_CFLAGS} -o $@ mkdt.c
 
 dta2dtr: dta2dtr.c
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ dta2dtr.c
+	${CC} ${HOST_CFLAGS} -o $@ dta2dtr.c
 
 mktsfs: mktsfs.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h
-	${CC} ${CFLAGS} -std=c99 -o $@ mktsfs.c tsfs-format.c d6block-codec.c
+	${CC} ${HOST_CFLAGS} -o $@ mktsfs.c tsfs-format.c d6block-codec.c
 
 tsfscheck: tsfscheck.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h
-	${CC} ${CFLAGS} -std=c99 -o $@ tsfscheck.c tsfs-format.c d6block-codec.c
+	${CC} ${HOST_CFLAGS} -o $@ tsfscheck.c tsfs-format.c d6block-codec.c
 
 mkstream: mkstream.c
-	${CC} ${CFLAGS} -o $@ mkstream.c
+	${CC} ${HOST_CFLAGS} -o $@ mkstream.c
 
 mktap: mktap.c
-	${CC} ${CFLAGS} -o $@ mktap.c
+	${CC} ${HOST_CFLAGS} -o $@ mktap.c
 
 words2pt: words2pt.c
-	${CC} ${CFLAGS} -o $@ words2pt.c
+	${CC} ${HOST_CFLAGS} -o $@ words2pt.c
 
 dlink: dlink.c dobj.c dobj.h p10stack-policy.inc dlink-strip.inc
-	${CC} ${CFLAGS} -o $@ dlink.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ dlink.c dobj.c
 
 darc: darc.c dobj.c dobj.h
-	${CC} ${CFLAGS} -o $@ darc.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ darc.c dobj.c
 
 p10run: p10run.c
-	${CC} ${CFLAGS} -o $@ p10run.c
+	${CC} ${HOST_CFLAGS} -o $@ p10run.c
 
 p10job: p10job.c
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10job.c
+	${CC} ${HOST_CFLAGS} -o $@ p10job.c
 
 pdp10-objdump: pdp10-objdump.c dobj.c dobj.h
-	${CC} ${CFLAGS} -o $@ pdp10-objdump.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ pdp10-objdump.c dobj.c
 
 # Use the canonical DAIMOS object/word I/O interface for OVLPACK.
 OVLPACK_NATIVE_FLAGS = ${NATIVE_CPPFLAGS} -I${DAIMOS_REPO_ABS}/userland/toolchain -I. -DOVLPACK_NATIVE
@@ -138,32 +145,28 @@ ${NATIVE_BUILD_DIR}/%.dobj: ${NATIVE_BUILD_DIR}/%.s
 	${PDP10_DAS} -F -C -O $@ $<
 
 p10fold: p10fold.c dobj.c dobj.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10fold.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ p10fold.c dobj.c
 
 p10objopt: p10objopt.c dobj.c dobj.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ p10objopt.c dobj.c
+	${CC} ${HOST_CFLAGS} -o $@ p10objopt.c dobj.c
 
 mkinitfs0: mkinitfs0.c
-	${CC} ${CFLAGS} -o $@ mkinitfs0.c
+	${CC} ${HOST_CFLAGS} -o $@ mkinitfs0.c
 
 mkbootbanner: mkbootbanner.c
-	${CC} ${CFLAGS} -o $@ mkbootbanner.c
+	${CC} ${HOST_CFLAGS} -o $@ mkbootbanner.c
 
-img2dpic: img2dpic.py
-	cp img2dpic.py img2dpic
-	chmod 755 img2dpic
+img2dpic: img2dpic.c
+	${CC} ${HOST_CFLAGS} ${MAGICKWAND_CFLAGS} -o $@ img2dpic.c ${MAGICKWAND_LIBS}
 
 sixmd-check: sixmd-check.c sixmd-desc.c sixmd-desc.h sixmd-bundle.h
-	${CC} ${CFLAGS} -std=c99 -Wall -Wextra -Werror -o $@ sixmd-check.c sixmd-desc.c
+	${CC} ${HOST_CFLAGS} -o $@ sixmd-check.c sixmd-desc.c
 
 clean:
 	rm -f ${TOOLS} *.o
 	rm -rf ${NATIVE_BUILD_DIR}
 
-# Bootstrap the integrated tools if absent; never replace the newer
-# DAIMOS-owned implementation by default. Explicit all is for standalone
-# prefixes or controlled historical tests.
-SHARED_INSTALL ?= auto
+# daimos-tools is the sole owner of the common installed host tools.
 install: all
 	$(MAKE) install-built
 
@@ -171,14 +174,7 @@ install: all
 install-built:
 	mkdir -p "${DESTDIR}${BINDIR}" "${DESTDIR}${DATADIR}/simh" "${DESTDIR}${INCLUDEDIR}"
 	for f in ${STALE_TOOLS}; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
-	@case "${SHARED_INSTALL}" in all|auto) ;; *) echo "invalid SHARED_INSTALL" >&2; exit 2;; esac
-	@for f in ${TOOLS}; do \
-	    if [ "$$f" = p10run ] || [ "$$f" = d6lz ] || [ "$$f" = ovlpack ] || \
-	       [ "${SHARED_INSTALL}" = all ] || \
-	       [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner.txt" ]; then \
-	        install -m 755 "$$f" "${DESTDIR}${BINDIR}/$$f" || exit 1; \
-	    fi; \
-	done
+	@for f in ${TOOLS}; do install -m 755 "$$f" "${DESTDIR}${BINDIR}/$$f" || exit 1; done
 	install -m 755 p10run-js.cjs "${DESTDIR}${BINDIR}/p10run-js"
 	install -m 644 p10perf-ka10-float-byte.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-float-byte.cjs"
 	install -m 644 p10perf-ka10-control.cjs "${DESTDIR}${BINDIR}/p10perf-ka10-control.cjs"
@@ -200,30 +196,30 @@ install-built:
 	install -m 755 p10perf-ks10-seq.py "${DESTDIR}${BINDIR}/p10perf-ks10-seq"
 	mkdir -p "${DESTDIR}${DATADIR}/p10perf-reference"
 	install -m 644 p10perf-reference/*.tsv "${DESTDIR}${DATADIR}/p10perf-reference/"
-	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/p10run-bootstrap-owner.txt"
+	# Remove obsolete ownership markers from the former dual installation.
+	rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/p10run-bootstrap-owner.txt" \
+	    "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner.txt" \
+	    "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner-v1.txt"
+	@for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/simh/$$f"; done
 	ln -sf darc "${DESTDIR}${BINDIR}/pdp10-dec-none-darc"
 	ln -sf pdp10-objdump "${DESTDIR}${BINDIR}/pdp10-dec-none-objdump"
 	ln -sf mkinitfs0 "${DESTDIR}${BINDIR}/mkinitfs"
 	cp ${SIMH_INIS} "${DESTDIR}${DATADIR}/simh/"
 	chmod 644 "${DESTDIR}${DATADIR}"/simh/*
-	@if [ "${SHARED_INSTALL}" = all ] || [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner.txt" ]; then \
-	    install -m 644 pdp10-sixbit.h tsfs-format.h "${DESTDIR}${INCLUDEDIR}/"; \
-	fi
+	install -m 644 pdp10-sixbit.h tsfs-format.h "${DESTDIR}${INCLUDEDIR}/"
+	# The same descriptor implementation is compiled by the native DSH build.
+	mkdir -p "${DESTDIR}${DATADIR}/libhelp"
+	install -m 644 sixmd-desc.c sixmd-desc.h sixmd-bundle.h "${DESTDIR}${DATADIR}/libhelp/"
 	install -m 644 p10run-batch.h "${DESTDIR}${INCLUDEDIR}/"
 	mkdir -p "${DESTDIR}${MANDIR}/man1"
 	install -m 644 ovlpack.1 "${DESTDIR}${MANDIR}/man1/"
 
 uninstall:
-	@if [ -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner.txt" ]; then \
-	    for f in p10run p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch d6lz ovlpack; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
-	else \
-	    for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch; do rm -f "${DESTDIR}${BINDIR}/$$f"; done; \
-	fi
+	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
 	for f in pdp6 ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference/$$f.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
-	@if [ ! -f "${DESTDIR}${PDP10_PREFIX}/share/daimos/host-tools-owner.txt" ]; then \
-	    rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"; \
-	fi
+	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"
+	@for f in sixmd-desc.c sixmd-desc.h sixmd-bundle.h; do rm -f "${DESTDIR}${DATADIR}/libhelp/$$f"; done
 	rm -f "${DESTDIR}${INCLUDEDIR}/p10run-batch.h"
 	rm -f "${DESTDIR}${MANDIR}/man1/ovlpack.1"
 

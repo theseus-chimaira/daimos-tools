@@ -11,25 +11,23 @@ mkdir -p "$TMPDIR"
 . "$root/install-priv.sh"
 : "${JOBS:=2}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "invalid JOBS" >&2; exit 2;; esac
-# DAIMOS owns the integrated object/link tools and host filesystem tools
-# once installed. On a new prefix the standalone tools provide bootstrap.
-# The runner and d6lz always belong to this repository.
+# Install the canonical common host tools before building DAIMOS.
 cd "$root"
-shared=auto
 batch=no
 for arg do
     case "$arg" in
-        --bootstrap) shared=all ;;
         --with-batch) batch=yes ;;
-        *) echo "usage: $0 [--bootstrap] [--with-batch]" >&2; exit 2;;
+        *) echo "usage: $0 [--with-batch]" >&2; exit 2;;
     esac
 done
 make -j"$JOBS" all PDP10_PREFIX="$PDP10_PREFIX"
 p10_install_select "$PDP10_PREFIX/bin" "$PDP10_PREFIX/bin/"* \
     "$PDP10_PREFIX/include" "$PDP10_PREFIX/include/"* \
     "$PDP10_PREFIX/share/daimos" "$PDP10_PREFIX/share/daimos/"* \
-    "$PDP10_PREFIX/share/daimos/simh/"*
-p10_install_run make install-built PDP10_PREFIX="$PDP10_PREFIX" SHARED_INSTALL="$shared"
+    "$PDP10_PREFIX/share/daimos/simh/"* \
+    "$PDP10_PREFIX/share/daimos-tools" "$PDP10_PREFIX/share/daimos-tools/"* \
+    "$PDP10_PREFIX/share/daimos-tools/libhelp/"* "$PDP10_PREFIX/share/daimos-tools/simh/"*
+p10_install_run make install-built PDP10_PREFIX="$PDP10_PREFIX"
 if [ "$batch" = yes ]; then
     make -j"$JOBS" aap-batch PDP10_PREFIX="$PDP10_PREFIX"
     p10_install_bin pdp6-aap-batch pdp6-aap-batch

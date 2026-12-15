@@ -20,6 +20,7 @@ pdp10-objdump
 mkinitfs0
 mkbootbanner
 d6lz
+d6block
 mktsfs
 p10fold
 p10objopt
