@@ -13,9 +13,9 @@
 #define D6M_SUPER_WORDS             020U
 #define D6M_EXTENTS                 7U
 #define D6M_BITS_PER_MAP_BLOCK      (D6M_BLOCK_WORDS * 36U)
-#define D6M_MAGIC                   044066263662ULL
+#define D6M_MAGIC                   0442646630000ULL
 #define D6M_VERSION                 2U
-#define D6M_LAYOUT_MAGIC            0442654636222ULL
+#define D6M_LAYOUT_MAGIC            0442662575764ULL
 #define D6M_LAYOUT_MAGIC_WORD       006U
 #define D6M_LAYOUT_RANGE_WORD       007U
 #define D6M_LAYOUT_SUPER_A          010U
@@ -26,6 +26,8 @@
 #define D6M_LAYOUT_LOGSTORE_BLOCKS  015U
 #define D6M_LAYOUT_BADMAP_START     016U
 #define D6M_LAYOUT_BADMAP_BLOCKS    017U
+#define D6M_LAYOUT_FLAGS_WORD       020U
+#define D6M_LAYOUT_F_EXPLICIT       1U
 #define D6M_BADMAP_MAGIC            0442642414422ULL
 #define D6M_BADMAP_HEADER_WORDS     4U
 #define D6M_BADMAP_MEMBER_SHIFT     16U
@@ -66,7 +68,6 @@ struct d6m_layout {
         unsigned logstore_blocks;
         unsigned badmap_start;
         unsigned badmap_blocks;
-        int explicit_ranges;
 };
 
 struct d6m_super {

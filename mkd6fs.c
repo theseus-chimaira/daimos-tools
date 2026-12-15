@@ -20,9 +20,9 @@
 #define SUPER_WORDS             020U
 #define DIRENT_WORDS            6U
 #define BITS_PER_MAP_BLOCK      (BLOCK_WORDS * 36U)
-#define D6FS_MAGIC              044066263662ULL
+#define D6FS_MAGIC              0442646630000ULL
 #define D6FS_VERSION            2U
-#define D6FS_LAYOUT_MAGIC       0442654636222ULL
+#define D6FS_LAYOUT_MAGIC       0442662575764ULL
 #define D6FS_LAYOUT_MAGIC_WORD  006U
 #define D6FS_LAYOUT_RANGE_WORD  007U
 #define D6FS_LAYOUT_SUPER_A     010U
@@ -671,26 +671,14 @@ static void open_members(const char *dir, unsigned n, unsigned *super_ap,
         }
         if (sa == sb || sa >= total_blocks() || sb >= total_blocks())
                 die("invalid D6FS superblock locations");
-        if (flags != 0U && flags != D6FS_LAYOUT_F_EXPLICIT)
+        if (flags != D6FS_LAYOUT_F_EXPLICIT)
                 die("unknown D6FS reserved-layout flags");
-        if (flags == D6FS_LAYOUT_F_EXPLICIT ||
-            disk_layout.bootstream_blocks != 0U ||
-            disk_layout.logstore_start != 0U || disk_layout.logstore_blocks != 0U ||
-            disk_layout.badmap_start != 0U || disk_layout.badmap_blocks != 0U) {
-                if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
-                    disk_layout.badmap_start != disk_layout.logstore_start +
-                    disk_layout.logstore_blocks ||
-                    sa != disk_layout.badmap_start + disk_layout.badmap_blocks ||
-                    sb != sa + 1U)
-                        die("invalid D6FS reserved-range layout");
-        } else {
-                disk_layout.bootstream_blocks = sa;
-                disk_layout.logstore_start = sa;
-                disk_layout.logstore_blocks = 0U;
-                disk_layout.badmap_start = sa;
-                disk_layout.badmap_blocks = 0U;
-                fprintf(stderr, "mkd6fs: warning: legacy D6FSR2 layout lacks explicit reserved ranges\n");
-        }
+        if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
+            disk_layout.badmap_start != disk_layout.logstore_start +
+            disk_layout.logstore_blocks ||
+            sa != disk_layout.badmap_start + disk_layout.badmap_blocks ||
+            sb != sa + 1U)
+                die("invalid D6FS reserved-range layout");
         *super_ap = sa;
         *super_bp = sb;
 }

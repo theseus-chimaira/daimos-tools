@@ -359,6 +359,11 @@ int d6m_open(struct d6m_set *set, const char *dir, unsigned members,
                         d6m_close(set);
                         return -1;
                 }
+                if (block[D6M_LAYOUT_FLAGS_WORD] != D6M_LAYOUT_F_EXPLICIT) {
+                        seterr(err, errlen, "unknown reserved-layout flags");
+                        d6m_close(set);
+                        return -1;
+                }
                 if (i == 0) {
                         set->layout.super_a = (unsigned)block[D6M_LAYOUT_SUPER_A];
                         set->layout.super_b = (unsigned)block[D6M_LAYOUT_SUPER_B];
@@ -401,24 +406,15 @@ int d6m_open(struct d6m_set *set, const char *dir, unsigned members,
                 d6m_close(set);
                 return -1;
         }
-        set->layout.explicit_ranges = set->layout.bootstream_blocks != 0U ||
-            set->layout.logstore_start != 0U || set->layout.logstore_blocks != 0U ||
-            set->layout.badmap_start != 0U || set->layout.badmap_blocks != 0U;
-        if (set->layout.explicit_ranges) {
-                if (set->layout.logstore_start != set->layout.bootstream_blocks ||
-                    set->layout.badmap_start != set->layout.logstore_start +
-                    set->layout.logstore_blocks ||
-                    set->layout.super_a != set->layout.badmap_start +
-                    set->layout.badmap_blocks ||
-                    set->layout.super_b != set->layout.super_a + 1U) {
-                        seterr(err, errlen, "invalid reserved-range layout");
-                        d6m_close(set);
-                        return -1;
-                }
-        } else {
-                set->layout.bootstream_blocks = set->layout.super_a;
-                set->layout.logstore_start = set->layout.super_a;
-                set->layout.badmap_start = set->layout.super_a;
+        if (set->layout.logstore_start != set->layout.bootstream_blocks ||
+            set->layout.badmap_start != set->layout.logstore_start +
+            set->layout.logstore_blocks ||
+            set->layout.super_a != set->layout.badmap_start +
+            set->layout.badmap_blocks ||
+            set->layout.super_b != set->layout.super_a + 1U) {
+                seterr(err, errlen, "invalid reserved-range layout");
+                d6m_close(set);
+                return -1;
         }
         for (i = 0; i < members; ++i) {
                 struct d6m_member *m = &set->member[i];
@@ -670,8 +666,11 @@ int d6m_select_super(const struct d6m_set *set, struct d6m_super *s,
                 seterr(err, errlen, "ambiguous superblock sequence distance");
                 return -1;
         }
-        if (s->swap_blocks != 0U &&
-            s->swap_blocks > set->layout.swap_tail_blocks * set->members) {
+        if (s->swap_blocks == 0U && set->layout.swap_tail_blocks != 0U) {
+                seterr(err, errlen, "missing explicit swap reservation");
+                return -1;
+        }
+        if (s->swap_blocks > set->layout.swap_tail_blocks * set->members) {
                 seterr(err, errlen, "swap reservation exceeds raw tail capacity");
                 return -1;
         }

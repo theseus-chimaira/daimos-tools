@@ -373,7 +373,7 @@ int main(int argc, char **argv)
                 usage();
         if (d6m_open(&set, dir, n, init || append, err, sizeof(err)) != 0)
                 die(err);
-        if (!set.layout.explicit_ranges || set.layout.logstore_blocks == 0)
+        if (set.layout.logstore_blocks == 0)
                 die("diskset has no explicit LOGSTORE reservation");
         if (init) {
                 if (init_log(&set) != 0)

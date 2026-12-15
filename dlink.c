@@ -1,5 +1,5 @@
 #include "dobj.h"
-#include "p10stack-policy-v20261212-2.inc"
+#include "p10stack-policy.inc"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -830,7 +830,7 @@ static int check_undefined(struct linker *l)
     return 0;
 }
 
-#include "dlink-strip-v1.inc"
+#include "dlink-strip.inc"
 
 static int layout(struct linker *l, unsigned long *text_words,
                   unsigned long *data_words, unsigned long *bss_words)
@@ -1492,10 +1492,10 @@ static int write_dxr(const char *name, struct linker *l, int purity_request,
         free(image); free(relmap); return -1;
     }
     if (!stack_words) {
-        if (p10stack_bound_v2(image, relmap, iw, tw, entry, &stack_words)) {
+        if (p10stack_bound(image, relmap, iw, tw, entry, &stack_words)) {
             free(image); free(relmap); return -1;
         }
-        fprintf(stderr, "STACK_POLICY_V2 %s words=%lu\n", name, stack_words);
+        fprintf(stderr, "STACK_POLICY %s words=%lu\n", name, stack_words);
     }
     f = fopen(name, "wb");
     if (f == NULL) { free(image); free(relmap); return -1; }
@@ -1979,7 +1979,7 @@ int main(int argc, char **argv)
         }
     }
     if (strip_unused) {
-        if (strip_mark_objects_v1(&l, keep_symbols, keep_count,
+        if (strip_mark_objects(&l, keep_symbols, keep_count,
                                   keep_imports, import_count) != 0)
             goto done;
     } else if (resolve_archives(&l) != 0 || check_undefined(&l) != 0)
@@ -1994,7 +1994,7 @@ int main(int argc, char **argv)
     }
     if (fold_plan != NULL && load_fold_plan(&l, fold_plan) != 0)
         goto done;
-    if (strip_unused && (strip_discard_objects_v1(&l) != 0 ||
+    if (strip_unused && (strip_discard_objects(&l) != 0 ||
                          check_undefined(&l) != 0))
         goto done;
     if (fold_plan != NULL && prepare_text_maps(&l) != 0)

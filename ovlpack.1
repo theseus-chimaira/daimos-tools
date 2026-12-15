@@ -1,0 +1,90 @@
+.TH OVLPACK 1 "2026-12-14" "DAIMOS" "User Commands"
+.SH NAME
+ovlpack \- construct and verify fixed-window DAIMOS DOVL bundles
+.SH SYNOPSIS
+.B ovlpack
+.BI \-\-placeholder " source"
+.BI \-\-count " count"
+.RI [ options ]
+.br
+.B ovlpack
+.BI \-\-resident-map " map"
+.BI \-\-resident-image " dxr"
+.BI \-\-capacity " words"
+.BI \-\-dlink " linker"
+.BI \-\-out " directory"
+.RI [ options ]
+.IR object ...
+.br
+.B ovlpack
+.BI \-\-verify-bundle " dovl"
+.BI \-\-resident-map " map"
+.BI \-\-resident-image " dxr"
+.BI \-\-final-map " map"
+.BI \-\-final-image " dxr"
+.RI [ options ]
+.SH DESCRIPTION
+Build a DOVL bundle for a program with one fixed overlay window.
+First generate a zero-filled manifest placeholder and link the resident
+at logical origin 020 (octal). Pack the overlay objects using that
+resident image and symbol map, assemble the resulting manifest.s,
+and relink the resident with the real manifest instead of the placeholder.
+Finally verify the bundle against both resident images and maps before
+publishing the matching pair.
+.PP
+The output directory must not already exist. It receives DOVL,
+manifest.s, and the linked overlay images and maps.
+Each overlay must be fixed-address TEXT only, with no BSS or relocation
+bits. The bundle preserves the DOVL header, per-overlay records and
+payload checksums. Its 36-bit identity is derived from the existing
+SHA-256 construction, not an authentication mechanism.
+.PP
+Verification checks the exact payload extents and checksums, resident
+addresses, window boundaries and the unchanged words outside the
+reserved manifest. Data are streamed; the whole bundle is not loaded
+into memory. A failed operation may leave private output files.
+.SH OPTIONS
+.TP
+.BI \-\-manifest-symbol " name"
+Resident manifest symbol. Default: overlay_manifest.
+.TP
+.BI \-\-window-symbol " name"
+Resident BSS window symbol. Default: overlay_window.
+.TP
+.B \-\-dynamic-window
+Use the rounded initial resident extent as the fixed overlay base.
+The caller must reserve the window before using it.
+.TP
+.BI \-\-stream-order " ids"
+Comma-separated permutation of logical overlay IDs, numbered from zero.
+Default is object order.
+.TP
+.BI \-\-live-tail " id:words"
+Reserve a protected tail of the window for the specified overlay.
+May be repeated for distinct IDs.
+.TP
+.BI \-\-max-user-words " words"
+Maximum rounded user allocation, including initial stack and any
+dynamic overlay window. Decimal, a multiple of 1024 between 1024
+and 16384; default 16384.
+.TP
+.BI \-\-count " count"
+Number of overlays for placeholder generation, from 1 to 16.
+.TP
+.BI \-\-capacity " words"
+Overlay window capacity in decimal 36-bit words.
+.TP
+.B \-\-help
+Print usage.
+.SH LIMITS
+Up to 16 overlays, a 16K-word logical address space and a bundle
+of at most 0777777 words (octal). The current implementation is a
+Unix build tool; the native DAIMOS port needs native word and
+symbol-map I/O and the corresponding native linker operations.
+.SH EXIT STATUS
+Zero on success, nonzero on invalid input, linker failure, I/O
+failure or failed layout verification.
+.SH SEE ALSO
+.BR das (1),
+.BR dlink ,
+.BR dxrcheck (1)

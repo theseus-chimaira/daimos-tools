@@ -365,7 +365,7 @@ has_named_text_entry(const struct dobj_object *o, unsigned long off)
  * or perform an access that the original sequence did not perform.
  * This is an admission guard for reports, not a rewrite proof. */
 static int
-peephole_pair_admitted_v291(const struct dobj_object *o, unsigned long off)
+peephole_pair_admitted(const struct dobj_object *o, unsigned long off)
 {
         unsigned int op;
         if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
@@ -390,14 +390,14 @@ peephole_pair_admitted_v291(const struct dobj_object *o, unsigned long off)
  * This is a report-only candidate: no arbitrary-entry or asynchronous
  * observation proof, and no source rewriting is performed here. */
 static int
-guarded_sum_candidate_v293(const struct dobj_object *o, unsigned long off,
+guarded_sum_candidate(const struct dobj_object *o, unsigned long off,
     unsigned int *srcp, unsigned int *dstp, unsigned long *lowerp,
     unsigned long *upperp, unsigned long *incrementp)
 {
         unsigned long guard, branch, i, lower, upper, increment, lh;
         unsigned int src, dst, tmp, pred;
         const struct dobj_reloc *r;
-        if (off < 3UL || !peephole_pair_admitted_v291(o, off) ||
+        if (off < 3UL || !peephole_pair_admitted(o, off) ||
             rh_reloc(o, off + 1UL) != NULL)
                 return 0;
         lh = o->text[off].lh;
@@ -468,7 +468,7 @@ cai0_jrst_replacement(const struct dobj_object *o, unsigned long off,
 {
         unsigned long lh, nlh;
         unsigned int op, nextop;
-        if (!peephole_pair_admitted_v291(o, off))
+        if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -644,7 +644,7 @@ incdec_jump_replacement(const struct dobj_object *o, unsigned long off,
         unsigned long lh, nlh;
         unsigned int op, nop, ac, nac;
 
-        if (!peephole_pair_admitted_v291(o, off))
+        if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -666,7 +666,7 @@ incdec_jrst_replacement(const struct dobj_object *o, unsigned long off,
         unsigned long lh, nlh;
         unsigned int op, nop, nac;
 
-        if (!peephole_pair_admitted_v291(o, off))
+        if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
@@ -2175,7 +2175,7 @@ main(int argc, char **argv)
                 for (off = 0; off < in[ai].obj.text_words; off++) {
                         unsigned int replacement, src, dst;
                         unsigned long lower, upper, increment;
-                        if (guarded_sum_candidate_v293(&in[ai].obj, off,
+                        if (guarded_sum_candidate(&in[ai].obj, off,
                             &src, &dst, &lower, &upper, &increment)) {
                                 printf("GUARDED-SUM-CANDIDATE %s+%06lo : "
                                     "AC%o IN [%lo,%lo); MOVEI %o,%lo(%o); "

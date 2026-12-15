@@ -8,7 +8,7 @@ export PDP10_PREFIX
 : "${TMPDIR:=$HOME/tmp}"
 export TMPDIR
 mkdir -p "$TMPDIR"
-. "$root/install-priv-v1.sh"
+. "$root/install-priv.sh"
 : "${JOBS:=2}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "invalid JOBS" >&2; exit 2;; esac
 # DAIMOS owns the integrated object/link tools and host filesystem tools
@@ -29,10 +29,10 @@ p10_install_select "$PDP10_PREFIX/bin" "$PDP10_PREFIX/bin/"* \
     "$PDP10_PREFIX/include" "$PDP10_PREFIX/include/"* \
     "$PDP10_PREFIX/share/daimos" "$PDP10_PREFIX/share/daimos/"* \
     "$PDP10_PREFIX/share/daimos/simh/"*
-p10_install_run make install-built-v1 PDP10_PREFIX="$PDP10_PREFIX" SHARED_INSTALL="$shared"
+p10_install_run make install-built PDP10_PREFIX="$PDP10_PREFIX" SHARED_INSTALL="$shared"
 if [ "$batch" = yes ]; then
-    make -j"$JOBS" aap-batch-v1 PDP10_PREFIX="$PDP10_PREFIX"
-    p10_install_bin pdp6-aap-batch-v1 pdp6-aap-batch-v1
-    sh "$root/build-kn10-ks-batch-v1.sh"
-    sh "$root/batch-v1/build-ts10-ks-v1.sh"
+    make -j"$JOBS" aap-batch PDP10_PREFIX="$PDP10_PREFIX"
+    p10_install_bin pdp6-aap-batch pdp6-aap-batch
+    sh "$root/build-kn10-ks-batch.sh"
+    sh "$root/batch/build-ts10-ks.sh"
 fi

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "sixmd-bundle-v192.h"
+#include "sixmd-bundle.h"
 
 #define LINE_MAX_CHARS 255U
 #define IF_OPTIONS 1U
@@ -107,7 +107,7 @@ validate_option(const char *p, unsigned char *seen, unsigned int *cell)
         key = (unsigned char)p[1];
         if (seen[key]) return 0;
         seen[key] = 1U;
-        *cell = SCD_OPTION_CELL_V189(key, (unsigned int)kind);
+        *cell = SCD_OPTION_CELL(key, (unsigned int)kind);
         return 1;
 }
 
@@ -134,8 +134,8 @@ validate_operand(const char *p, int *optional, int *repeated, unsigned int *cell
         if (!(kind = class_valid(p, classn))) return 0;
         *optional = opt;
         *repeated = rep;
-        *cell = (unsigned int)kind | (opt ? SCD_OPTIONAL_V189 : 0U) |
-            (rep ? SCD_REPEAT_V189 : 0U);
+        *cell = (unsigned int)kind | (opt ? SCD_OPTIONAL : 0U) |
+            (rep ? SCD_REPEAT : 0U);
         return 1;
 }
 
@@ -155,22 +155,22 @@ interface_ok(unsigned int section, unsigned int entries, int none)
 
 /* Pack only a complete semantic interface, after validating the page. */
 static unsigned int
-pack_descriptor_v192(unsigned long *words, const unsigned int *opts,
+pack_descriptor(unsigned long *words, const unsigned int *opts,
     unsigned int o, const unsigned int *args, unsigned int a,
     unsigned int flags)
 {
-        unsigned int i, n = SCD_WORDS_V189(o,a);
+        unsigned int i, n = SCD_WORDS(o,a);
         memset(words,0,n*sizeof(*words));
-        words[0] = SCD_HEADER_V189(o,a,flags);
+        words[0] = SCD_HEADER(o,a,flags);
         for (i = 0; i < o; ++i)
                 words[1U+i/3U] |= (unsigned long)opts[i] << (24U-12U*(i%3U));
         for (i = 0; i < a; ++i)
                 words[1U+(o+2U)/3U+i/6U] |= (unsigned long)args[i] << (30U-6U*(i%6U));
-        return sixmd_desc_validate_v189(words,n) ? n : 0U;
+        return sixmd_desc_validate(words,n) ? n : 0U;
 }
 
 static int
-emit_word_v192(unsigned long w)
+bundle_emit_word(unsigned long w)
 {
         unsigned int j;
         for (j = 0; j < 8U; ++j) {
@@ -181,7 +181,7 @@ emit_word_v192(unsigned long w)
 }
 
 static int
-check_manual_v192(const char *path, const char *expected,
+check_manual(const char *path, const char *expected,
     unsigned long *descriptor, unsigned int *length)
 {
         FILE *fp;
@@ -189,7 +189,7 @@ check_manual_v192(const char *path, const char *expected,
         unsigned char options[128], exits[256];
         unsigned long line = 0;
         unsigned int section = 0, seen = 0, headings = 0, entries = 0;
-        unsigned int opts[SCD_MAX_OPTIONS_V189], args[SCD_MAX_OPERANDS_V189];
+        unsigned int opts[SCD_MAX_OPTIONS], args[SCD_MAX_OPERANDS];
         unsigned int o = 0, a = 0, flags = 0, semantic = 0, cell;
         int unsupported = 0;
         int optional = 0, repeated = 0, none = 0, rc = 0;
@@ -258,8 +258,8 @@ check_manual_v192(const char *path, const char *expected,
                                 }
                                 if (anchored) {
                                         section = bit; semantic |= bit;
-                                        if (!strcmp(p,"OPTIONS ONCE")) flags |= SCD_ONCE_V193;
-                                        if (!strcmp(p,"OPTIONS ANYWHERE")) flags |= SCD_ANYWHERE_V193;
+                                        if (!strcmp(p,"OPTIONS ONCE")) flags |= SCD_ONCE;
+                                        if (!strcmp(p,"OPTIONS ANYWHERE")) flags |= SCD_ANYWHERE;
                                 }
                         }
                         continue;
@@ -272,15 +272,15 @@ check_manual_v192(const char *path, const char *expected,
                                 if (!validate_option(p, options, &cell)) {
                                         rc = fail(path, line, "invalid or duplicate option declaration"); break;
                                 }
-                                if (p[1] == '-') flags |= SCD_ENDOPT_V189;
-                                else if (o < SCD_MAX_OPTIONS_V189) opts[o++] = cell;
+                                if (p[1] == '-') flags |= SCD_ENDOPT;
+                                else if (o < SCD_MAX_OPTIONS) opts[o++] = cell;
                                 else unsupported = 1;
                         }
                         if (section == IF_OPERANDS) {
                                 if (!validate_operand(p, &optional, &repeated, &cell)) {
                                         rc = fail(path, line, "invalid operand class or ordering"); break;
                                 }
-                                if (a < SCD_MAX_OPERANDS_V189) args[a++] = cell;
+                                if (a < SCD_MAX_OPERANDS) args[a++] = cell;
                                 else unsupported = 1;
                         }
                         if (section == section_bit("EXIT STATUS")) {
@@ -313,33 +313,33 @@ check_manual_v192(const char *path, const char *expected,
                 rc = fail(path,line,"option placement policy requires options");
         if (!rc && descriptor) {
                 if (unsupported || (semantic & 3U) != 3U) return 3;
-                *length = pack_descriptor_v192(descriptor,opts,o,args,a,flags);
+                *length = pack_descriptor(descriptor,opts,o,args,a,flags);
                 return *length ? 0 : 1;
         }
         return rc;
 }
 
-struct bundle_entry_v192 {
-        char name[SCB_NAME_CHARS_V192+1U];
-        unsigned long desc[SCD_MAX_WORDS_V189];
+struct bundle_entry {
+        char name[SCB_NAME_CHARS+1U];
+        unsigned long desc[SCD_MAX_WORDS];
         unsigned int length;
 };
 
 static int
-entry_compare_v192(const void *a, const void *b)
+entry_compare(const void *a, const void *b)
 {
-        return strcmp(((const struct bundle_entry_v192 *)a)->name,
-            ((const struct bundle_entry_v192 *)b)->name);
+        return strcmp(((const struct bundle_entry *)a)->name,
+            ((const struct bundle_entry *)b)->name);
 }
 
 /* Complete validation, including duplicate names, before writing stdout. */
 static int
-bundle_v192(int argc, char **argv)
+sixmd_bundle(int argc, char **argv)
 {
-        struct bundle_entry_v192 *entries;
+        struct bundle_entry *entries;
         unsigned int i,j,n=0U,off;
         int rc=1;
-        if (argc < 1 || (unsigned int)argc > SCB_COUNT_MASK_V192) return 2;
+        if (argc < 1 || (unsigned int)argc > SCB_COUNT_MASK) return 2;
         entries=calloc((size_t)argc,sizeof(*entries));
         if (!entries) return 1;
         for (i=0U;i<(unsigned int)argc;++i) {
@@ -348,46 +348,46 @@ bundle_v192(int argc, char **argv)
                 int result;
                 name=name?name+1:argv[i];len=strlen(name);
                 if (len<=6U || strcmp(name+len-6U,".SIXMD") ||
-                    len-6U>SCB_NAME_CHARS_V192) {
+                    len-6U>SCB_NAME_CHARS) {
                         fprintf(stderr,"invalid bundle manual name: %s\n",name);
                         goto done;
                 }
                 memcpy(entries[i].name,name,len-6U);
-                result=check_manual_v192(argv[i],entries[i].name,
+                result=check_manual(argv[i],entries[i].name,
                     entries[i].desc,&entries[i].length);
                 if (result==0) ++n;
                 else if (result!=3) goto done;
         }
-        qsort(entries,(size_t)argc,sizeof(*entries),entry_compare_v192);
+        qsort(entries,(size_t)argc,sizeof(*entries),entry_compare);
         for (i=1U;i<(unsigned int)argc;++i) {
                 if (!strcmp(entries[i-1U].name,entries[i].name)) {
                         fprintf(stderr,"duplicate bundle name: %s\n",entries[i].name);
                         goto done;
                 }
         }
-        off=1U+n*SCB_ENTRY_WORDS_V192;
+        off=1U+n*SCB_ENTRY_WORDS;
         for (i=0U;i<(unsigned int)argc;++i) off+=entries[i].length;
-        if (off>SCB_FILE_MAX_V192) goto done;
-        if (emit_word_v192(SCB_HEADER_V192(n))) goto done;
-        off=1U+n*SCB_ENTRY_WORDS_V192;
+        if (off>SCB_FILE_MAX) goto done;
+        if (bundle_emit_word(SCB_HEADER(n))) goto done;
+        off=1U+n*SCB_ENTRY_WORDS;
         for (i=0U;i<(unsigned int)argc;++i) {
                 unsigned int k;
                 if (!entries[i].length) continue;
-                for (j=0U;j<SCB_NAME_WORDS_V192;++j) {
+                for (j=0U;j<SCB_NAME_WORDS;++j) {
                         unsigned long word=0UL;
                         for (k=0U;k<6U;++k) {
                                 unsigned int pos=6U*j+k;
                                 if (pos<strlen(entries[i].name))
                                         word|=(unsigned long)(entries[i].name[pos]-040)<<(30U-6U*k);
                         }
-                        if (emit_word_v192(word)) goto done;
+                        if (bundle_emit_word(word)) goto done;
                 }
-                if (emit_word_v192(((unsigned long)entries[i].length<<18)|off)) goto done;
+                if (bundle_emit_word(((unsigned long)entries[i].length<<18)|off)) goto done;
                 off+=entries[i].length;
         }
         for (i=0U;i<(unsigned int)argc;++i)
                 for (j=0U;j<entries[i].length;++j)
-                        if (emit_word_v192(entries[i].desc[j])) goto done;
+                        if (bundle_emit_word(entries[i].desc[j])) goto done;
         rc=fflush(stdout)==EOF;
 done:
         free(entries);
@@ -397,20 +397,20 @@ done:
 int
 main(int argc, char **argv)
 {
-        unsigned long words[SCD_MAX_WORDS_V189];
+        unsigned long words[SCD_MAX_WORDS];
         unsigned int i,n=0U;
         int emit=0,rc;
-        if (argc>1 && !strcmp(argv[1],"--bundle-v192"))
-                return bundle_v192(argc-2,argv+2);
-        if (argc>1 && !strcmp(argv[1],"--descriptor-v189")) {
+        if (argc>1 && !strcmp(argv[1],"--bundle"))
+                return sixmd_bundle(argc-2,argv+2);
+        if (argc>1 && !strcmp(argv[1],"--descriptor")) {
                 emit=1;++argv;--argc;
         }
         if (argc<2 || argc>3) {
-                fprintf(stderr,"usage: sixmd-check [--descriptor-v189] FILE [COMMAND] | --bundle-v192 FILE...\n");
+                fprintf(stderr,"usage: sixmd-check [--descriptor] FILE [COMMAND] | --bundle FILE...\n");
                 return 2;
         }
-        rc=check_manual_v192(argv[1],argc==3?argv[2]:0,emit?words:0,&n);
+        rc=check_manual(argv[1],argc==3?argv[2]:0,emit?words:0,&n);
         if (rc || !emit) return rc;
-        for (i=0U;i<n;++i) if (emit_word_v192(words[i])) return 1;
+        for (i=0U;i<n;++i) if (bundle_emit_word(words[i])) return 1;
         return fflush(stdout)==EOF;
 }

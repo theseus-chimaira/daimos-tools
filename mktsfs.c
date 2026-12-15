@@ -1,7 +1,7 @@
 /* mktsfs.c - create a TSFS DECtape set. */
 
 #include "tsfs-format.h"
-#include "d6block-codec-v1452.h"
+#include "d6block-codec.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -961,7 +961,7 @@ main(int argc, char **argv)
                             TSFS_BLOCK_WORDS;
                         compressed = NULL;
                         compressed_words = 0U;
-                        if (d6block_compress_v1452(source + logical_start,
+                        if (d6block_compress(source + logical_start,
                             logical_words, &compressed, &compressed_words) != 0) {
                                 free(source);
                                 goto fail;

@@ -689,7 +689,7 @@ static void find_raw72_libc(char *out, const char *libgcc)
         die_path("raw 72-bit multilib not selected", libgcc);
     copy_text(dir, sizeof(dir), libgcc);
     dir[n - strlen("/libgcc.a")] = 0;
-    join_path(out, dir, "freestanding/libp10c-v2.a");
+    join_path(out, dir, "freestanding/libp10c.a");
     if (!path_exists(out))
         die_path("raw 72-bit libc archive not found", out);
 }
@@ -1216,12 +1216,12 @@ static void write_report(const char *path, const struct options *o,
  * Do not turn CPU model aliases into an implicit emulator selection. */
 static const char *native_batch_binary(const char *emulator)
 {
-    if (strcmp(emulator, "aap") == 0) return "pdp6-aap-batch-v1";
-    if (strcmp(emulator, "klh10-kl") == 0) return "kn10-kl-perf-v1";
-    if (strcmp(emulator, "klh10") == 0) return "kn10-ks-batch-v1";
-    if (strcmp(emulator, "klh10-its") == 0) return "kn10-ks-its-batch-v1";
-    if (strcmp(emulator, "ts10") == 0) return "ts10-ks-batch-v1";
-    if (strcmp(emulator, "ks10-rtl") == 0) return "p10perf-ks10-rtl-batch-v1";
+    if (strcmp(emulator, "aap") == 0) return "pdp6-aap-batch";
+    if (strcmp(emulator, "klh10-kl") == 0) return "kn10-kl-perf";
+    if (strcmp(emulator, "klh10") == 0) return "kn10-ks-batch";
+    if (strcmp(emulator, "klh10-its") == 0) return "kn10-ks-its-batch";
+    if (strcmp(emulator, "ts10") == 0) return "ts10-ks-batch";
+    if (strcmp(emulator, "ks10-rtl") == 0) return "p10perf-ks10-rtl-batch";
     return NULL;
 }
 
@@ -1289,8 +1289,8 @@ int main(int argc, char **argv)
         join_path(local, tools, native_binary);
         resolve_tool(simh, prefix, "P10RUN_NATIVE_RUNNER", native_binary, local);
     } else if (batch) {
-        join_path(local, tools, "p10run-js-v1.cjs");
-        resolve_tool(simh, prefix, "P10RUN_JS_RUNNER", "p10run-js-v1", local);
+        join_path(local, tools, "p10run-js.cjs");
+        resolve_tool(simh, prefix, "P10RUN_JS_RUNNER", "p10run-js", local);
     } else {
         join_path(local, tools, machine_simh_name(o.machine));
         copy_text(envsimh, sizeof(envsimh), machine_simh_env(o.machine));
@@ -1341,12 +1341,12 @@ int main(int argc, char **argv)
         { char leaf[MAX_NAME + 8]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".simh"); make_path2(image, sizeof(image), work, leaf); }
         convert_dxr(conv, dxr, image, "simh", start);
     }
-    { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), batch ? "-batch-v1.txt" : "-run.ini"); make_path2(runini, sizeof(runini), work, leaf); }
+    { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), batch ? "-batch.txt" : "-run.ini"); make_path2(runini, sizeof(runini), work, leaf); }
     { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".out"); make_path2(log, sizeof(log), work, leaf); }
     { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".report.txt"); make_path2(report, sizeof(report), work, leaf); }
     if (o.report != NULL) copy_text(report, sizeof(report), o.report);
     if (batch) {
-        { char leaf[MAX_NAME + 32]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), "-backend-v1.stderr"); make_path2(errlog, sizeof(errlog), work, leaf); }
+        { char leaf[MAX_NAME + 32]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), "-backend.stderr"); make_path2(errlog, sizeof(errlog), work, leaf); }
         write_batch_request(&o, runini, dxr, start, entry, &labels);
         simhav[0] = simh;
         if (native_binary != NULL) {

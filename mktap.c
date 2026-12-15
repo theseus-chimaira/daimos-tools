@@ -24,7 +24,7 @@ put32(FILE *f, unsigned long v)
 }
 
 static unsigned char
-mtc_odd_parity_v1(unsigned char value)
+mtc_odd_parity(unsigned char value)
 {
         unsigned int bits;
         unsigned int ones;
@@ -161,12 +161,12 @@ main(int argc, char **argv)
                         }
                         used = 0U;
                 }
-                data[used++] = mtc_odd_parity_v1((unsigned char)(w >> 30));
-                data[used++] = mtc_odd_parity_v1((unsigned char)(w >> 24));
-                data[used++] = mtc_odd_parity_v1((unsigned char)(w >> 18));
-                data[used++] = mtc_odd_parity_v1((unsigned char)(w >> 12));
-                data[used++] = mtc_odd_parity_v1((unsigned char)(w >> 6));
-                data[used++] = mtc_odd_parity_v1((unsigned char)w);
+                data[used++] = mtc_odd_parity((unsigned char)(w >> 30));
+                data[used++] = mtc_odd_parity((unsigned char)(w >> 24));
+                data[used++] = mtc_odd_parity((unsigned char)(w >> 18));
+                data[used++] = mtc_odd_parity((unsigned char)(w >> 12));
+                data[used++] = mtc_odd_parity((unsigned char)(w >> 6));
+                data[used++] = mtc_odd_parity((unsigned char)w);
         }
         fclose(in);
         if (write_record(out, data, used) != 0) {

@@ -1020,7 +1020,7 @@ group_cmp(const void *av, const void *bv)
 /* Equal-length intervals: earliest finishing donor first maximizes the
  * number of disjoint donors for a fixed anchor. Keep object order stable. */
 static int
-occurrence_cmp_v20261211_35(const void *av, const void *bv)
+occurrence_cmp(const void *av, const void *bv)
 {
         const struct occurrence *a = av, *b = bv;
         if (a->input != b->input)
@@ -1031,7 +1031,7 @@ occurrence_cmp_v20261211_35(const void *av, const void *bv)
 }
 
 static int
-occurrence_free_v20261211_35(const struct occurrence *o,
+occurrence_free(const struct occurrence *o,
     unsigned long words, unsigned char **used)
 {
         unsigned long j;
@@ -1042,7 +1042,7 @@ occurrence_free_v20261211_35(const struct occurrence *o,
 }
 
 static int
-occurrence_overlap_v20261211_35(const struct occurrence *a,
+occurrence_overlap(const struct occurrence *a,
     const struct occurrence *b, unsigned long words)
 {
         return a->input == b->input &&
@@ -1054,7 +1054,7 @@ occurrence_overlap_v20261211_35(const struct occurrence *a,
  * This function only selects a disjoint subset. When chosen is NULL,
  * calculate the score without allocating a temporary selection map. */
 static unsigned long
-choose_donors_v20261211_35(const struct group *g, unsigned long anchor,
+choose_donors(const struct group *g, unsigned long anchor,
     unsigned char **used, unsigned char *chosen)
 {
         unsigned long i, count = 0UL;
@@ -1062,10 +1062,10 @@ choose_donors_v20261211_35(const struct group *g, unsigned long anchor,
         for (i = 0UL; i < g->count; i++) {
                 const struct occurrence *o = &g->occ[i];
                 if (i == anchor || !o->removable ||
-                    !occurrence_free_v20261211_35(o, g->words, used) ||
-                    occurrence_overlap_v20261211_35(o, &g->occ[anchor],
+                    !occurrence_free(o, g->words, used) ||
+                    occurrence_overlap(o, &g->occ[anchor],
                         g->words) ||
-                    (last != NULL && occurrence_overlap_v20261211_35(o,
+                    (last != NULL && occurrence_overlap(o,
                         last, g->words)))
                         continue;
                 if (chosen != NULL)
@@ -1496,13 +1496,13 @@ main(int argc, char **argv)
                         unsigned char *chosen;
 
                         qsort(g->occ, (size_t)g->count, sizeof(*g->occ),
-                            occurrence_cmp_v20261211_35);
+                            occurrence_cmp);
                         for (oi = 0UL; oi < g->count; oi++) {
                                 unsigned long n;
-                                if (!occurrence_free_v20261211_35(&g->occ[oi],
+                                if (!occurrence_free(&g->occ[oi],
                                     g->words, used))
                                         continue;
-                                n = choose_donors_v20261211_35(g, oi, used,
+                                n = choose_donors(g, oi, used,
                                     NULL);
                                 if (n > best || (n != 0UL && n == best &&
                                     g->occ[anchor].removable &&
@@ -1516,7 +1516,7 @@ main(int argc, char **argv)
                         chosen = calloc((size_t)g->count, 1U);
                         if (chosen == NULL)
                                 return 1;
-                        choose_donors_v20261211_35(g, anchor, used, chosen);
+                        choose_donors(g, anchor, used, chosen);
                         chosen[anchor] = 1U;
                         group_saved = g->words * best;
                         printf("GROUP %lu: %lu WORDS x %lu COPIES; SAVE %lu\n",

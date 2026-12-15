@@ -1,7 +1,7 @@
 /* tsfscheck.c - validate a TSFS DECtape set. */
 
 #include "tsfs-format.h"
-#include "d6block-codec-v1452.h"
+#include "d6block-codec.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,7 +43,7 @@ validate_descriptor(const uint64_t block[TSFS_BLOCK_WORDS],
         version = block[TSFS_DESC_VERSION_WORD];
         if (((version >> 18) & TSFS_HALF_MASK) != TSFS_FORMAT_MAJOR ||
             (version & TSFS_HALF_MASK) != TSFS_FORMAT_MINOR ||
-            block[TSFS_DESC_FLAGS_WORD] != TSFS_FLAGS_V1_SUPPORTED)
+            block[TSFS_DESC_FLAGS_WORD] != TSFS_FLAGS_SUPPORTED)
                 return -1;
         checksum = tsfs_checksum36(block, TSFS_BLOCK_WORDS,
             TSFS_DESC_CHECKSUM_WORD);
@@ -303,7 +303,7 @@ validate_extent_data(const struct table_info *t, const uint64_t *extents,
                                 compressed = (unsigned int)media[1];
                                 if (decoded != logical_words || compressed == 0U ||
                                     compressed > TSFS_BLOCK_WORDS - 2U ||
-                                    d6block_decompress_v1452(media + 2U, compressed,
+                                    d6block_decompress(media + 2U, compressed,
                                     out, decoded) != 0)
                                         return -1;
                         } else {
@@ -390,7 +390,7 @@ main(int argc, char **argv)
             TSFS_FORMAT_MAJOR ||
             (tdir[TSFS_TDIR_VERSION_WORD] & TSFS_HALF_MASK) !=
             TSFS_FORMAT_MINOR ||
-            tdir[TSFS_TDIR_FLAGS_WORD] != TSFS_FLAGS_V1_SUPPORTED ||
+            tdir[TSFS_TDIR_FLAGS_WORD] != TSFS_FLAGS_SUPPORTED ||
             tdir[TSFS_TDIR_CHECKSUM_WORD] != info[0].tdir_checksum ||
             tsfs_checksum36(tdir, TSFS_BLOCK_WORDS,
             TSFS_TDIR_CHECKSUM_WORD) != info[0].tdir_checksum ||

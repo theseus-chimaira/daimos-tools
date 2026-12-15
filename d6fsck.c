@@ -18,9 +18,9 @@
 #define DIRENT_WORDS            6U
 #define EXTENTS                 7U
 #define BITS_PER_MAP_BLOCK      (BLOCK_WORDS * 36U)
-#define D6FS_MAGIC              044066263662ULL
+#define D6FS_MAGIC              0442646630000ULL
 #define D6FS_VERSION            2U
-#define D6FS_LAYOUT_MAGIC       0442654636222ULL
+#define D6FS_LAYOUT_MAGIC       0442662575764ULL
 #define D6FS_LAYOUT_MAGIC_WORD  006U
 #define D6FS_LAYOUT_RANGE_WORD  007U
 #define D6FS_LAYOUT_SUPER_A     010U
@@ -392,25 +392,14 @@ static void open_members(const char *dir, unsigned n, unsigned *sap,
         }
         if (sa == sb || sa >= total_blocks() || sb >= total_blocks())
                 die("invalid superblock locations");
-        if (flags != 0U && flags != D6FS_LAYOUT_F_EXPLICIT)
+        if (flags != D6FS_LAYOUT_F_EXPLICIT)
                 die("unknown reserved-layout flags");
-        if (flags == D6FS_LAYOUT_F_EXPLICIT ||
-            disk_layout.logstore_start != 0U || disk_layout.logstore_blocks != 0U ||
-            disk_layout.badmap_start != 0U || disk_layout.badmap_blocks != 0U) {
-                if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
-                    disk_layout.badmap_start != disk_layout.logstore_start +
-                    disk_layout.logstore_blocks ||
-                    sa != disk_layout.badmap_start + disk_layout.badmap_blocks ||
-                    sb != sa + 1U)
-                        die("invalid reserved-range layout");
-        } else {
-                disk_layout.bootstream_blocks = sa;
-                disk_layout.logstore_start = sa;
-                disk_layout.logstore_blocks = 0U;
-                disk_layout.badmap_start = sa;
-                disk_layout.badmap_blocks = 0U;
-                fprintf(stderr, "d6fsck: note: legacy layout without explicit reserved ranges\n");
-        }
+        if (disk_layout.logstore_start != disk_layout.bootstream_blocks ||
+            disk_layout.badmap_start != disk_layout.logstore_start +
+            disk_layout.logstore_blocks ||
+            sa != disk_layout.badmap_start + disk_layout.badmap_blocks ||
+            sb != sa + 1U)
+                die("invalid reserved-range layout");
         for (i = 0; i < n; ++i)
                 if (members[i].base + members[i].blocks +
                     disk_layout.swap_tail_blocks > members[i].sectors)
@@ -917,8 +906,11 @@ static int check_filesystem(unsigned sa, unsigned sb)
         }
         if (s->state != 0)
                 problem("selected superblock DIRTY", selected, ~0U);
-        if (s->swap_blocks != 0U &&
-            s->swap_blocks > disk_layout.swap_tail_blocks * member_count) {
+        if (s->swap_blocks == 0U && disk_layout.swap_tail_blocks != 0U) {
+                problem("missing explicit swap reservation", selected, ~0U);
+                ambiguous = 1;
+        }
+        if (s->swap_blocks > disk_layout.swap_tail_blocks * member_count) {
                 problem("swap reservation exceeds raw tail capacity",
                     s->swap_blocks, disk_layout.swap_tail_blocks * member_count);
                 ambiguous = 1;

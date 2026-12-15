@@ -297,7 +297,7 @@ static void resize(const char *argv0, const char *dir, unsigned n,
         tmpdir = getenv("TMPDIR");
         if (tmpdir == NULL || *tmpdir == '\0')
                 die("TMPDIR must be set for safe swap resize");
-        if (snprintf(tmppath, sizeof(tmppath), "%s/d6swap-resize-v2-%ld.img",
+        if (snprintf(tmppath, sizeof(tmppath), "%s/d6swap-resize-%ld.img",
             tmpdir, (long)getpid()) >= (int)sizeof(tmppath))
                 die("TMPDIR path too long");
         tmp = fopen(tmppath, "w+b");
@@ -359,41 +359,6 @@ static void resize(const char *argv0, const char *dir, unsigned n,
             old_tail, new_tail, old_total, new_total);
 }
 
-static void migrate_reservation(const char *argv0, const char *dir, unsigned n)
-{
-        struct d6m_set set;
-        struct d6m_super super, dirty_super;
-        uint64_t selected_block[D6M_BLOCK_WORDS], dirty_block[D6M_BLOCK_WORDS];
-        unsigned selected, dirty_selected, blocks;
-        char err[256];
-
-        if (d6m_run_fsck(argv0, dir, n, 0) != 0)
-                die("pre-migration d6fsck failed");
-        if (d6m_open(&set, dir, n, 1, err, sizeof(err)) != 0)
-                die(err);
-        if (d6m_select_super(&set, &super, &selected, selected_block,
-            err, sizeof(err)) != 0)
-                die(err);
-        blocks = set.layout.swap_tail_blocks * set.members;
-        if (blocks == 0U)
-                die("DBOOT has no raw swap tail to migrate");
-        if (super.swap_blocks != 0U || super.swap_start != 0U)
-                die("D6FS swap reservation already present");
-        super.swap_start = super.total;
-        super.swap_blocks = blocks;
-        if (d6m_begin_dirty(&set, &super, selected, selected_block,
-            &dirty_super, &dirty_selected, dirty_block) != 0)
-                die("cannot publish DIRTY migration generation");
-        if (d6m_publish_clean(&set, &dirty_super, dirty_selected,
-            dirty_block, NULL) != 0)
-                die("cannot publish CLEAN migration generation");
-        d6m_close(&set);
-        if (d6m_run_fsck(argv0, dir, n, 0) != 0)
-                die("post-migration d6fsck failed");
-        fprintf(stderr, "d6swap: migrated DBOOT tail to D6FS reservation %o+%o\n",
-            super.total, blocks);
-}
-
 static void usage(void)
 {
         fprintf(stderr,
@@ -402,8 +367,7 @@ static void usage(void)
             "       d6swap -n members -d diskdir --resize --ram-words words "
             "--output newdiskdir\n"
             "       d6swap -n members -d diskdir --resize-tail blocks "
-            "--output newdiskdir\n"
-            "       d6swap -n members -d diskdir --migrate-reservation\n");
+            "--output newdiskdir\n");
         exit(2);
 }
 
@@ -412,7 +376,7 @@ int main(int argc, char **argv)
         const char *dir = NULL, *output = NULL;
         unsigned n = 0, tail = 0;
         uint64_t ram_words = 0;
-        int show_mode = 0, plan = 0, do_resize = 0, migrate = 0, a;
+        int show_mode = 0, plan = 0, do_resize = 0, a;
         char err[256];
         struct d6m_set set;
 
@@ -427,8 +391,6 @@ int main(int argc, char **argv)
                         plan = 1;
                 else if (strcmp(argv[a], "--resize") == 0)
                         do_resize = 1;
-                else if (strcmp(argv[a], "--migrate-reservation") == 0)
-                        migrate = 1;
                 else if (strcmp(argv[a], "--ram-words") == 0 && a + 1 < argc)
                         ram_words = strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "--resize-tail") == 0 && a + 1 < argc) {
@@ -440,16 +402,12 @@ int main(int argc, char **argv)
                         usage();
         }
         if (dir == NULL || n == 0 || n > D6M_MAX_MEMBERS ||
-            show_mode + plan + do_resize + migrate != 1)
+            show_mode + plan + do_resize != 1)
                 usage();
         if ((plan || (do_resize && tail == 0)) && ram_words == 0)
                 usage();
         if ((do_resize && output == NULL) || (!do_resize && output != NULL))
                 usage();
-        if (migrate) {
-                migrate_reservation(argv[0], dir, n);
-                return 0;
-        }
         if (ram_words != 0) {
                 tail = tail_for_ram(ram_words, n);
                 if (tail == 0)

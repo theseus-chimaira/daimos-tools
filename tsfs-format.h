@@ -101,7 +101,7 @@
 #define TSFS_EXTENT_FLAG_MASK       1U
 #define TSFS_RESTART_WORDS          0400U
 
-#define TSFS_FLAGS_V1_SUPPORTED UINT64_C(0)
+#define TSFS_FLAGS_SUPPORTED UINT64_C(0)
 
 uint64_t tsfs_sixbit_word(const char text[6]);
 uint64_t tsfs_checksum36(const uint64_t *words, size_t count,

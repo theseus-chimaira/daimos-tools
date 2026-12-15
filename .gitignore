@@ -1,5 +1,5 @@
 *.o
-build-native-v1/
+build-native/
 mkdsk
 mkd6fs
 d6fsck
@@ -12,6 +12,7 @@ mkstream
 mktap
 words2pt
 dlink
+ovlpack
 darc
 p10run
 p10job
@@ -28,7 +29,7 @@ sixmd-check
 img2dpic
 __pycache__/
 
-/pdp6-aap-batch-v1
+/pdp6-aap-batch
 
 # Additional generated build/test output (v1)
 *.pyc
