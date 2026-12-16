@@ -8,6 +8,8 @@ CFLAGS = -O2
 PKG_CONFIG ?= pkg-config
 MAGICKWAND_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags MagickWand)
 MAGICKWAND_LIBS ?= $(shell $(PKG_CONFIG) --libs MagickWand)
+# ImageMagick 6 and 7 have different Wand header and resize APIs.
+MAGICKWAND_API = $(shell $(PKG_CONFIG) --atleast-version=7 MagickWand || printf "%s" -DIMG2DPIC_MAGICK6)
 HOST_CFLAGS = ${CFLAGS} -std=c99 -Wall -Wextra -Werror
 
 TOOLS = ovlpack d6lz d6block mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
@@ -157,7 +159,7 @@ mkbootbanner: mkbootbanner.c
 	${CC} ${HOST_CFLAGS} -o $@ mkbootbanner.c
 
 img2dpic: img2dpic.c
-	${CC} ${HOST_CFLAGS} ${MAGICKWAND_CFLAGS} -o $@ img2dpic.c ${MAGICKWAND_LIBS}
+	${CC} ${HOST_CFLAGS} ${MAGICKWAND_CFLAGS} ${MAGICKWAND_API} -o $@ img2dpic.c ${MAGICKWAND_LIBS}
 
 sixmd-check: sixmd-check.c sixmd-desc.c sixmd-desc.h sixmd-bundle.h
 	${CC} ${HOST_CFLAGS} -o $@ sixmd-check.c sixmd-desc.c

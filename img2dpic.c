@@ -1,4 +1,8 @@
+#ifdef IMG2DPIC_MAGICK6
+#include <wand/MagickWand.h>
+#else
 #include <MagickWand/MagickWand.h>
+#endif
 
 #include <errno.h>
 #include <stdarg.h>
@@ -340,8 +344,14 @@ load_image(const char *path)
 static void
 prepare_bilevel(MagickWand *wand, const char *path)
 {
+    /* ImageMagick 6 takes an explicit blur factor; 1.0 is neutral. */
+#ifdef IMG2DPIC_MAGICK6
+    if (MagickResizeImage(wand, TARGET_SIZE, TARGET_SIZE,
+            UndefinedFilter, 1.0) == MagickFalse)
+#else
     if (MagickResizeImage(wand, TARGET_SIZE, TARGET_SIZE,
             UndefinedFilter) == MagickFalse)
+#endif
         wand_die(wand, path);
     if (MagickTransformImageColorspace(wand, GRAYColorspace) == MagickFalse)
         wand_die(wand, path);
