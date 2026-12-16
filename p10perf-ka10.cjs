@@ -8,6 +8,15 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const floating = require("./p10perf-ka10-float.cjs");
 const half = 2 ** 18;
+// DEC-10-HGAA-D, C5 Chart 1; nanoseconds including cable delay.
+const MA10 = Object.freeze({cycle: 1000, read: 550, write: 200});
+const KM10 = Object.freeze({read: 210, write: 210});
+const fetchSetup = 170;
+// C5 read/pause CPU store path; the effective MA10 release delay
+// is derived from chapter 2 MOVES (2760 ns), not an internal CMC
+// pulse measurement. It includes the residual wait for the next fetch.
+const pauseStore = 260;
+const pauseRelease = 660;
 
 // The 1982 correction is deliberately not mixed into the 1968 model.
 function transitions(word) {
@@ -74,20 +83,9 @@ function byteCost(op, pointerAddress, before, after, dataAddress, indexWord = nu
         (dataAddress < 16 ? (deposit ? 540 : 340) : 0);
 }
 
-function cost(op, ac, ea, operand, coreRead, coreWrite) {
+function legacyCost(op, ac, ea, operand, coreRead, coreWrite) {
     // Subtract the documented savings when E addresses fast memory.
     // 2-11--2-12, 2-27--2-28.
-    if (op >= 0o200 && op <= 0o217) {
-        const mode = op % 4;
-        const savings = ea < 16 ? [340,0,460,540][mode] : 0;
-        return (op < 0o210 ? [2210,1360,2470,2760] :
-            [2390,1540,2650,2940])[mode] - savings;
-    }
-    if (op >= 0o270 && op <= 0o277) {
-        const mode = op % 4;
-        const savings = ea < 16 ? [340,0,540,540][mode] : 0;
-        return [2530,1680,3080,3080][mode] - savings;
-    }
     // Zero-multiplier baselines, plus 130 ns per adjacent-bit
     // transition, including the sign and implicit zero below bit 35.
     // 2-28--2-29. Immediate operands are zero-extended effective addresses.
@@ -112,39 +110,6 @@ function cost(op, ac, ea, operand, coreRead, coreWrite) {
         return (n >= 0 ? 1620 : 1460) + (op >= 0o244 ? 380 : 0) +
             150 * Math.abs(n);
     }
-    // 2-3--2-9: halfword transfers. Preserving the other half
-    // needs read/pause in memory mode; crossed halves take longer
-    // only in the preserve basic and immediate forms.
-    if (op >= 0o500 && op <= 0o577) {
-        const mode = op % 4;
-        const preserve = !(op & 0o30);
-        const crossed = !!(op & 4);
-        const base = preserve ?
-            [crossed ? 2700 : 2350, crossed ? 1850 : 1500,2900,2760] :
-            [2210,1360,2470,2760];
-        const saving = ea < 16 ? [340,0,preserve ? 540 : 460,540][mode] : 0;
-        return base[mode] - saving;
-    }
-    // 2-18--2-23: Boolean groups and their four modes.
-    if (op >= 0o400 && op <= 0o477) {
-        const mode = op % 4, group = op - mode;
-        let base, saving;
-        if (group === 0o400 || group === 0o474) {
-            base = [1360,1360,2330,2330];
-            saving = [0,0,460,460];
-        } else if (group === 0o424 || group === 0o450) {
-            base = [1500,1500,2470,2470];
-            saving = [0,0,460,460];
-        } else if (group === 0o414 || group === 0o460) {
-            base = [2210,1360,2760,2760];
-            saving = [340,0,540,540];
-        } else {
-            base = [0o410,0o440,0o454,0o470].includes(group) ?
-                [2700,1850,3520,3520] : [2350,1500,2900,2900];
-            saving = [340,0,540,540];
-        }
-        return base[mode] - (ea < 16 ? saving[mode] : 0);
-    }
     // 2-13, 2-62--2-63. The observed stack access must be in
     // core; AC-only stack lists and POP AC,AC remain unsupported.
     if (op === 0o260 && coreWrite) return 3000;
@@ -152,29 +117,12 @@ function cost(op, ac, ea, operand, coreRead, coreWrite) {
     if (op === 0o262 && coreRead && ac !== ea)
         return 3930 - (ea < 16 ? 460 : 0);
     if (op === 0o263 && coreRead) return 2960;
-    // 2-43--2-46, 2-48--2-52. Skip/jump outcomes have the same
-    // published timing; direct/swapped test masks read memory.
-    if (op >= 0o310 && op <= 0o317) return 2530 - (ea < 16 ? 340 : 0);
-    if (op >= 0o330 && op <= 0o337) return 2390 - (ea < 16 ? 340 : 0);
-    if ((op >= 0o350 && op <= 0o357) || (op >= 0o370 && op <= 0o377))
-        return 2940 - (ea < 16 ? 540 : 0);
-    if (op >= 0o600 && op <= 0o677)
-        return (op & 0o10) ? 2700 - (ea < 16 ? 340 : 0) : 1850;
     // 2-55--2-61: simple subroutine calls.
     if (op === 0o265) return 1360; // JSP
     if (op === 0o264 && ea >= 16) return 2210; // JSR
     if (op === 0o266 && ea >= 16) return 2820; // JSA
-    // 2-37--2-43 arithmetic tests and jumps; 2-50--2-51 control.
-    if (op === 0o252 || op === 0o253 ||
-        (op >= 0o300 && op <= 0o307) ||
-        (op >= 0o320 && op <= 0o327) ||
-        (op >= 0o340 && op <= 0o347) ||
-        (op >= 0o360 && op <= 0o367)) return 1680;
+    // 2-50--2-51 control.
     if ((op === 0o254 && ac === 0) || op === 0o255) return 1360;
-    // EXCH has the same read/pause and result-store sequence as
-    // MOVES, plus the 140 ns AC source access (C4/C5, pp. 2-9, 2-11).
-    // The documented self-mode fast-E saving is 540 ns.
-    if (op === 0o250) return 2900 - (ea < 16 ? 540 : 0);
     return null;
 }
 
@@ -185,15 +133,147 @@ function cost(op, ac, ea, operand, coreRead, coreWrite) {
 // These state variables describe only the current address chain.
 // A direct core fetch without indexing ends at 1000 ns; subtract
 // that baseline before adding chapter 2 whole-instruction costs.
-function addressStep(state, address, indexed, indirect) {
-    let request = state.time + 170;
-    const fast = address < 16;
-    if (!fast) {
-        request = Math.max(request, state.coreReady);
-        state.coreReady = request + 1000;
+function memoryAccess(state, address, write) {
+    const access = write ? "write" : "read";
+    if (address < 16) {
+        state.time += KM10[access];
+    } else {
+        const request = Math.max(state.time, state.coreReady);
+        state.coreReady = request + MA10.cycle;
+        state.time = request + MA10[access];
     }
-    state.time = request + (fast ? 210 : 550) + 170 +
-        (indexed ? 280 : 0) + 90 + (indirect ? 0 : 20);
+}
+
+// C4/C5: RD+WR holds the destructive-read cycle until the CPU
+// returns modified data. MA10 maintenance manual sections 4.4-4.5
+// describe PSE SYNC + PROC RS gating T5 through T7. KM10 has no
+// core restore phase. These helpers model the nominal CPU-visible
+// interval, not the internal timing of the CMC pulses.
+function readPause(state, address) {
+    state.time += 260;
+    memoryAccess(state, address, false);
+    if (address >= 16) state.coreReady = Infinity;
+    state.time += 160;
+}
+
+function writeRestart(state, address) {
+    if (address >= 16) {
+        if (state.coreReady !== Infinity) throw Error("MA10 restart without pause");
+        state.coreReady = state.time + pauseRelease;
+    }
+    state.time += pauseStore;
+}
+
+function addressStep(state, address, indexed, indirect) {
+    state.time += fetchSetup;
+    memoryAccess(state, address, false);
+    state.time += 170 + (indexed ? 280 : 0) + 90 + (indirect ? 0 : 20);
+}
+
+const directAddress = {time: 0, coreReady: 0};
+addressStep(directAddress, 16, false, false);
+Object.freeze(directAddress);
+
+// C4/C5 ordinary scalar data fetch, execution and store. Keep the
+// actual address-chain bank occupancy, including held read/pause
+// cycles. Fast AC register paths
+// in C4/C5 are distinct from an operand addressed through KM10.
+function scalarStageCost(op, ea, address) {
+    const mode = op % 4;
+    const move = op >= 0o200 && op <= 0o217;
+    const arithmetic = op >= 0o270 && op <= 0o277;
+    const exchange = op === 0o250;
+    const count = (op >= 0o350 && op <= 0o357) ||
+        (op >= 0o370 && op <= 0o377);
+    const halfword = op >= 0o500 && op <= 0o577;
+    const boolean = op >= 0o400 && op <= 0o477;
+    const compare = (op >= 0o300 && op <= 0o347) ||
+        (op >= 0o360 && op <= 0o367) || op === 0o252 || op === 0o253;
+    const test = op >= 0o600 && op <= 0o677;
+    if (!move && !arithmetic && !exchange && !count &&
+        !halfword && !boolean && !compare && !test) return null;
+    let paused = exchange || count || (move && mode === 3) ||
+        (arithmetic && mode >= 2);
+    let operandRead = mode === 0;
+    let acRead = arithmetic || exchange || (move && mode === 2);
+    let store = mode === 2;
+    let execute = arithmetic || count || (move && op >= 0o210) ? 450 : 270;
+    let intervalCorrection = 0;
+
+    if (compare || test) {
+        // DEC 2-41--2-52 and C4/C5. Conditions and modification
+        // modes do not change the execution interval. CAM and SKIP
+        // read E; only SKIP does not need the previous AC value.
+        // Direct/swapped bit tests fetch a mask; right/left use E.
+        const skip = op >= 0o330 && op <= 0o337;
+        paused = store = false;
+        operandRead = test ? !!(op & 0o10) :
+            skip || (op >= 0o310 && op <= 0o317);
+        acRead = !skip;
+        execute = test ? 620 : 450;
+    } else if (halfword) {
+        // DEC 2-3--2-9: preserve forms need the old destination
+        // half, either in AC (basic/I) or E (M/S). Z/O/E forms
+        // overwrite that half. Self forms always read/pause E.
+        const preserve = !(op & 0o30);
+        paused = mode === 3 || (mode === 2 && preserve);
+        acRead = mode === 2 || (preserve && mode < 2);
+        if (preserve && (op & 4) && mode < 2) execute = 620;
+    } else if (boolean) {
+        // DEC 2-17--2-23: distinguish the zero-, one- and two-
+        // operand truth functions, independently of destination mode.
+        const group = op - mode;
+        const constant = group === 0o400 || group === 0o474;
+        const acOnly = group === 0o424 || group === 0o450;
+        const eOnly = group === 0o414 || group === 0o460;
+        operandRead = !constant && !acOnly && mode === 0;
+        acRead = !constant && !eOnly;
+        paused = !constant && !acOnly && mode >= 2;
+        store = mode >= 2;
+        if ([0o410,0o440,0o454,0o470].includes(group)) {
+            execute = 620;
+            // C5 gives 620 ns for the execution class, but the
+            // chapter 2 M/B totals are 270 ns longer than the
+            // resulting stage sum. Preserve that documented
+            // interval residual without attributing it to a
+            // particular internal pulse or memory phase.
+            if (paused) intervalCorrection = 270;
+        }
+    }
+
+    const state = {time: address.time, coreReady: address.coreReady};
+    if (paused) {
+        readPause(state, ea);
+    } else if (operandRead) {
+        state.time += 170;
+        memoryAccess(state, ea, false);
+        state.time += 160;
+    } else {
+        state.time += 30;
+    }
+    if (acRead) state.time += 140;
+    state.time += 30;
+    state.time += execute;
+    if (paused) {
+        writeRestart(state, ea);
+    } else if (store) {
+        state.time += 170;
+        memoryAccess(state, ea, true);
+        state.time += 130;
+    }
+    state.time += 30;
+
+    // The historical whole-instruction interval charges residual bank
+    // occupation before the next core fetch, not the entire write cycle
+    // after write access. For MOVEM this adds 470 ns (2470 ns total).
+    return Math.max(state.time, state.coreReady - fetchSetup) + intervalCorrection;
+}
+
+function cost(op, ac, ea, operand, coreRead, coreWrite, address = directAddress) {
+    const staged = scalarStageCost(op, ea, address);
+    if (staged !== null) return staged;
+    const value = legacyCost(op, ac, ea, operand, coreRead, coreWrite);
+    return value === null ? null : value + address.time - directAddress.time;
 }
 
 function attach(cpu, PDP10, sourceFiles) {
@@ -307,7 +387,7 @@ function attach(cpu, PDP10, sourceFiles) {
             if (pointer < 0) {
                 if (byte || this.regBP < 0) invalid = true;
                 byte = {op, ea, before: firstRead, after: this.regBP,
-                    steps, addressNs: address.time - 1000,
+                    steps, addressNs: address.time - directAddress.time,
                     supported: !user && fetch >= 16 && !initialBIS};
                 return;
             }
@@ -339,7 +419,7 @@ function attach(cpu, PDP10, sourceFiles) {
             const direct = Math.floor(originalWord / (2 ** 22)) % 2 === 0;
             if (!blt) {
                 blt = {fetch, word: originalWord, end: ea,
-                    sum: 970 + address.time - 1000,
+                    sum: 970 + address.time - directAddress.time,
                     steps: 0, n: 0, next: firstRead,
                     supported: direct && !user && fetch >= 16 && dst <= ea};
             }
@@ -364,6 +444,7 @@ function attach(cpu, PDP10, sourceFiles) {
         }
 
         let value = null;
+        let addressExtra = address.time - directAddress.time;
         if (!user && fetch >= 16) {
             if (op >= 0o230 && op <= 0o237)
                 value = divisionCost(op, ea, writes);
@@ -410,9 +491,11 @@ function attach(cpu, PDP10, sourceFiles) {
                     value = floating.arithmeticCost(op, ea,
                         immediate ? firstRead : secondRead,
                         immediate ? ea * half : firstRead, firstWrite);
-            } else
-                value = cost(op, ac, ea, operand, coreRead, coreWrite);
-            if (value !== null) value += address.time - 1000;
+            } else {
+                value = cost(op, ac, ea, operand, coreRead, coreWrite, address);
+                addressExtra = 0;
+            }
+            if (value !== null) value += addressExtra;
         }
         record(op, value, steps - 1);
         if (op === 0o256 || op < 0o100) invalid = true;
