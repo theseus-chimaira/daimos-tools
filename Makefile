@@ -218,7 +218,7 @@ install-built:
 
 uninstall:
 	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
-	for f in pdp6 ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference/$$f.tsv"; done
+	for f in pdp6 pdp6-instructions pdp6-traps pdp6-faults pdp6-pi pdp6-pi-sequences pdp6-pi-user pdp6-pi-devices pdp6-pi-transfers pdp6-pi-block pdp6-io pdp6-io-traps pdp6-io-user pdp6-io-attached-traps pdp6-pi-contention ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference/$$f.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
 	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"
 	@for f in sixmd-desc.c sixmd-desc.h sixmd-bundle.h; do rm -f "${DESTDIR}${DATADIR}/libhelp/$$f"; done

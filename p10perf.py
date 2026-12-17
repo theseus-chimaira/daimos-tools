@@ -14,13 +14,27 @@ from pathlib import Path
 import re
 import sys
 
-# Versioned reference data is separate from the dynamic AAP report model.
+# Reference data is separate from the dynamic AAP report model.
 # The same directory layout is used by source and staged installs.
 REFERENCE_MACHINES = ("pdp6", "ka10", "ki10", "kl10", "ks10")
 
 
 # Supplementary datasets keep distinct historical configurations separate.
 REFERENCE_DATASETS = {
+    ("pdp6", "instructions"): "pdp6-instructions",
+    ("pdp6", "traps"): "pdp6-traps",
+    ("pdp6", "faults"): "pdp6-faults",
+    ("pdp6", "pi"): "pdp6-pi",
+    ("pdp6", "pi-sequences"): "pdp6-pi-sequences",
+    ("pdp6", "pi-user"): "pdp6-pi-user",
+    ("pdp6", "pi-devices"): "pdp6-pi-devices",
+    ("pdp6", "pi-transfers"): "pdp6-pi-transfers",
+    ("pdp6", "pi-block"): "pdp6-pi-block",
+    ("pdp6", "io"): "pdp6-io",
+    ("pdp6", "io-traps"): "pdp6-io-traps",
+    ("pdp6", "io-user"): "pdp6-io-user",
+    ("pdp6", "io-attached-traps"): "pdp6-io-attached-traps",
+    ("pdp6", "pi-contention"): "pdp6-pi-contention",
     ("kl10", "dfkfb"): "kl10-dfkfb",
     ("kl10", "zotz"): "kl10b-zotz",
 }
@@ -644,11 +658,11 @@ def main():
     diff.add_argument("--same-workload", action="store_true",
                       help="assert independently checked equivalent workloads")
     diff.add_argument("--max-regression-pct", type=Decimal, default=Decimal(0))
-    ref = sub.add_parser("reference", help="historical timing reference TSV, not a runtime model")
+    ref = sub.add_parser("reference", help="historical or qualified sample reference TSV, not a runtime model")
     ref.add_argument("--machine", choices=REFERENCE_MACHINES, default="pdp6")
-    ref.add_argument("--dataset", choices=("default", "dfkfb", "zotz"),
+    ref.add_argument("--dataset", choices=("default", "instructions", "traps", "faults", "pi", "pi-sequences", "pi-user", "pi-devices", "pi-transfers", "pi-block", "io", "io-traps", "io-user", "io-attached-traps", "pi-contention", "dfkfb", "zotz"),
                      default="default",
-                     help="KL10: DEC exec diagnostic or DEC-2065 user-mode timing")
+                     help="PDP-6: checked instruction/trap/fault samples; KL10: supplementary DEC timing")
     sub.add_parser("memory-reference",
                    help="DEC F-67 Type 162/161C memory access times (ns)")
     args = parser.parse_args()
