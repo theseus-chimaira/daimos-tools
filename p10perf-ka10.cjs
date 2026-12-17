@@ -298,6 +298,10 @@ function attach(cpu, PDP10, sourceFiles) {
     let byteExtra = 0, bltExtra = 0;
     const get = cpu.getOpcode;
     cpu.getOpcode = function() {
+        if (this.regBLT >= 0) {
+            steps = 1;
+            return get.call(this);
+        }
         const continuation = !!(this.regRA & PDP10.OPCODE.I_FIELD);
         if (!continuation) {
             steps = 0;
@@ -312,8 +316,8 @@ function attach(cpu, PDP10, sourceFiles) {
         const indexed = !!((this.regRA >> PDP10.OPCODE.X_SHIFT) & PDP10.OPCODE.X_MASK);
         if (byte && continuation && result >= 0)
             byte.indexWord = indexed ? this.regLA : null;
-        // PCjs re-reads the byte pointer to enter phase 2. This
-        // synthetic fetch is not a second architectural instruction;
+        // PCjs uses its internal byte pointer to enter phase 2. This
+        // continuation is not a second architectural instruction;
         // chapter 2 byte times already cover the direct pointer path.
         if (!byte)
             addressStep(address, target, indexed,
@@ -321,8 +325,8 @@ function attach(cpu, PDP10, sourceFiles) {
         return result;
     };
     const read = cpu.readWord;
-    cpu.readWord = function(address) {
-        const value = read.call(this, address);
+    cpu.readWord = function(address, modify, indirect) {
+        const value = read.call(this, address, modify, indirect);
         if (reading) {
             if (reads === 0) { firstRead = value; firstReadAddr = address; }
             if (reads === 1) { secondRead = value; secondReadAddr = address; }
@@ -333,7 +337,7 @@ function attach(cpu, PDP10, sourceFiles) {
         return value;
     };
     const write = cpu.writeWord;
-    cpu.writeWord = function(address, value) {
+    cpu.writeWord = function(address, value, modify) {
         if (reading) {
             if (!writes) {
                 firstWriteAddr = address;
@@ -343,7 +347,7 @@ function attach(cpu, PDP10, sourceFiles) {
             ++writes;
             if (address >= 16) coreWrite = true;
         }
-        return write.call(this, address, value);
+        return write.call(this, address, value, modify);
     };
     function record(op, value, extraSteps) {
         ++total;
@@ -363,6 +367,7 @@ function attach(cpu, PDP10, sourceFiles) {
         const initialBIS = !!(this.regPS & PDP10.PSFLAG.BIS);
         const originalWord = this.regOP;
         const pointer = this.regBP;
+        const bltPointer = this.regBLT;
         ea = this.regEA;
         operand = firstRead = secondRead = firstWrite = null;
         reads = writes = 0;
@@ -409,8 +414,9 @@ function attach(cpu, PDP10, sourceFiles) {
         // between transfers. Count observed read/write pairs, not
         // re-fetches, and charge the documented startup once.
         if (op === 0o251) {
-            const src = firstRead === null ? -1 : Math.floor(firstRead / half);
-            const dst = firstRead === null ? -1 : firstRead % half;
+            const pair = bltPointer >= 0 ? bltPointer : firstRead;
+            const src = pair === null ? -1 : Math.floor(pair / half);
+            const dst = pair === null ? -1 : pair % half;
             const done = dst >= ea;
             // An indexed (but not indirect) BLT has the ordinary startup
             // plus one outer EA index surcharge. The final EA is observed
@@ -420,21 +426,22 @@ function attach(cpu, PDP10, sourceFiles) {
             if (!blt) {
                 blt = {fetch, word: originalWord, end: ea,
                     sum: 970 + address.time - directAddress.time,
-                    steps: 0, n: 0, next: firstRead,
+                    steps: 0, n: 0, next: pair,
                     supported: direct && !user && fetch >= 16 && dst <= ea};
             }
-            if (blt.next !== firstRead || reads !== 2 ||
-                secondReadAddr !== src || firstWriteAddr !== dst ||
-                writes !== (done ? 1 : 2) ||
-                (!done && lastWriteAddr !== ac) ||
-                (!done && this.regPC !== fetch)) invalid = true;
+            const next = ((src + 1) % half) * half + (dst + 1) % half;
+            if (blt.next !== pair || reads !== (bltPointer >= 0 ? 1 : 2) ||
+                (bltPointer >= 0 ? firstReadAddr : secondReadAddr) !== src ||
+                firstWriteAddr !== dst || writes !== 1 ||
+                (done ? this.regBLT >= 0 : this.regBLT !== next || this.regPC !== fetch))
+                invalid = true;
             if (src < 0 || dst < 0 || (src < 16 && dst < 16) ||
                 src === ac || dst === ac || dst === fetch || user)
                 blt.supported = false;
             blt.sum += src < 16 ? 2260 : 2610;
             blt.steps += steps;
             ++blt.n;
-            blt.next = ((src + 1) % half) * half + (dst + 1) % half;
+            blt.next = next;
             if (done) {
                 bltExtra += blt.n - 1;
                 record(op, blt.supported ? blt.sum : null, blt.steps - 1);
@@ -499,6 +506,11 @@ function attach(cpu, PDP10, sourceFiles) {
         }
         record(op, value, steps - 1);
         if (op === 0o256 || op < 0o100) invalid = true;
+    };
+    const nxm = cpu.nonexistentMemory;
+    if (nxm) cpu.nonexistentMemory = function() {
+        invalid = true;
+        return nxm.call(this);
     };
     const irq = cpu.checkInterrupts;
     cpu.checkInterrupts = function() {

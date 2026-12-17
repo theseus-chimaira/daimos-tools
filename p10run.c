@@ -280,7 +280,7 @@ static void usage(void)
     fprintf(stderr,
         "usage: p10run [options] source...\n"
         "  --machine pdp6|ka10|ki10|ks10|kl10\n"
-        "  --emulator simh|aap|pcjs|pdp10-js|klh10|klh10-its|klh10-kl|ts10|ks10-rtl\n"
+        "  --emulator simh|aap|pcjs|pdp10-js|klh10|klh10-its|klh10-kl|ts10|ks10-rtl|ka10-rtl|ka10-rtl-ma10|ka10-rtl-161c|pdp6-rtl\n"
         "  --mode rim|deposit\n"
         "  --start OCTAL\n"
         "  --workdir DIR\n"
@@ -374,6 +374,14 @@ static void parse_args(struct options *o, int argc, char **argv)
         if (strcmp(o->emulator, "pdp10-js") == 0) {
             if (strcmp(o->machine, "ki10") != 0)
                 die("pdp10-js requires --machine ki10");
+        } else if (strcmp(o->emulator, "pdp6-rtl") == 0) {
+            if (strcmp(o->machine, "pdp6") != 0)
+                die("pdp6-rtl requires --machine pdp6");
+        } else if (strcmp(o->emulator, "ka10-rtl") == 0 ||
+                   strcmp(o->emulator, "ka10-rtl-ma10") == 0 ||
+                   strcmp(o->emulator, "ka10-rtl-161c") == 0) {
+            if (strcmp(o->machine, "ka10") != 0)
+                die("ka10-rtl requires --machine ka10");
         } else if (strcmp(o->emulator, "pcjs") == 0) {
             if (strcmp(o->machine, "ka10") != 0)
                 die("pcjs requires --machine ka10");
@@ -1224,6 +1232,11 @@ static const char *native_batch_binary(const char *emulator)
     if (strcmp(emulator, "klh10") == 0) return "kn10-ks-batch";
     if (strcmp(emulator, "klh10-its") == 0) return "kn10-ks-its-batch";
     if (strcmp(emulator, "ts10") == 0) return "ts10-ks-batch";
+    if (strcmp(emulator, "pdp6-rtl") == 0) return "p10perf-pdp6-rtl-batch";
+    if (strcmp(emulator, "ka10-rtl") == 0 ||
+        strcmp(emulator, "ka10-rtl-ma10") == 0 ||
+        strcmp(emulator, "ka10-rtl-161c") == 0)
+        return "p10perf-ka10-rtl-batch";
     if (strcmp(emulator, "ks10-rtl") == 0) return "p10perf-ks10-rtl-batch";
     return NULL;
 }
@@ -1249,7 +1262,7 @@ int main(int argc, char **argv)
     int simh_rc;
     int failures;
     char *output;
-    char *simhav[4];
+    char *simhav[6];
     int batch;
     const char *native_binary;
     const char *termination = NULL;
@@ -1360,6 +1373,14 @@ int main(int argc, char **argv)
                 simhav[1] = (char *)"--batch";
                 simhav[2] = runini;
                 simhav[3] = NULL;
+                /* Named hardware references cannot silently use the
+                 * other memory model through an ambient override. */
+                if (strcmp(o.emulator, "ka10-rtl-ma10") == 0 ||
+                    strcmp(o.emulator, "ka10-rtl-161c") == 0) {
+                    simhav[3] = (char *)"--memory";
+                    simhav[4] = (char *)(o.emulator + strlen("ka10-rtl-"));
+                    simhav[5] = NULL;
+                }
             }
         } else {
             simhav[1] = (char *)o.emulator;

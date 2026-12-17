@@ -192,6 +192,8 @@ install-built:
 	install -m 644 p10perf-ki10-fetch-overlap.cjs "${DESTDIR}${BINDIR}/p10perf-ki10-fetch-overlap.cjs"
 	install -m 644 p10perf-ki10.cjs "${DESTDIR}${BINDIR}/p10perf-ki10.cjs"
 	install -m 755 p10perf.py "${DESTDIR}${BINDIR}/p10perf"
+	install -m 755 p10perf-ka10-rtl-batch.py "${DESTDIR}${BINDIR}/p10perf-ka10-rtl-batch"
+	install -m 755 p10perf-pdp6-rtl-batch.py "${DESTDIR}${BINDIR}/p10perf-pdp6-rtl-batch"
 	install -m 755 p10perf-ks10-rtl-batch.py "${DESTDIR}${BINDIR}/p10perf-ks10-rtl-batch"
 	install -m 755 p10perf-source.py "${DESTDIR}${BINDIR}/p10perf-source"
 	install -m 755 p10perf-dskfa.py "${DESTDIR}${BINDIR}/p10perf-dskfa"
@@ -216,8 +218,34 @@ install-built:
 	mkdir -p "${DESTDIR}${MANDIR}/man1"
 	install -m 644 ovlpack.1 "${DESTDIR}${MANDIR}/man1/"
 
+# Optional native RTL model installation. Build first with
+# build-p10perf-ka10-rtl.py; ordinary host-tool builds need no Verilator.
+.PHONY: install-ka10-rtl-model
+install-ka10-rtl-model:
+	@set -eu; build="${KA10_RTL_BUILD}"; \
+	    test -n "$$build"; \
+	    memory=$$(cat "$$build/memory"); \
+	    case "$$memory" in 161c|ma10) ;; *) echo "Invalid KA10 RTL memory" >&2; exit 1;; esac; \
+	    for f in model memory verilator obj/Vka10_batch; do test -f "$$build/$$f"; done; \
+	    dest="${DESTDIR}${DATADIR}/ka10-rtl/$$memory"; \
+	    install -d "$$dest/obj"; \
+	    install -m 755 "$$build/obj/Vka10_batch" "$$dest/obj/"; \
+	    install -m 644 "$$build/model" "$$build/memory" "$$build/verilator" "$$dest/"
+
+.PHONY: install-pdp6-rtl-model
+install-pdp6-rtl-model:
+	@set -eu; build="${PDP6_RTL_BUILD}"; \
+	    test -n "$$build"; \
+	    test "$$(cat "$$build/cpu")" = pdp6; \
+	    test "$$(cat "$$build/memory")" = 161c; \
+	    for f in model cpu memory verilator obj/Vpdp6_batch; do test -f "$$build/$$f"; done; \
+	    dest="${DESTDIR}${DATADIR}/pdp6-rtl/161c"; \
+	    install -d "$$dest/obj"; \
+	    install -m 755 "$$build/obj/Vpdp6_batch" "$$dest/obj/"; \
+	    install -m 644 "$$build/model" "$$build/cpu" "$$build/memory" "$$build/verilator" "$$dest/"
+
 uninstall:
-	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
+	for f in ${TOOLS} ${ALIASES} ${STALE_TOOLS} p10run-js p10perf-ka10-integer.cjs p10perf-ka10-float-byte.cjs p10perf-ka10-control.cjs p10perf-ka10-indexed-byte.cjs p10perf-ka10-zero-shift.cjs p10perf-ka10.cjs p10perf-ka10-float-positive.cjs p10perf-ka10-float.cjs p10perf-ki10-integer.cjs p10perf-ki10-float.cjs p10perf-ki10-divide-zero.cjs p10perf-ki10-shift-range.cjs p10perf-ki10-fetch-overlap.cjs p10perf-ki10.cjs p10perf p10perf-source-cache-reversed p10perf-source-word-layout p10perf-source p10perf-dskfa-word-layout p10perf-dskfa p10perf-ks10-seq-dec p10perf-ks10-seq p10perf-ks10-rtl-batch p10perf-ka10-rtl-batch p10perf-pdp6-rtl-batch; do rm -f "${DESTDIR}${BINDIR}/$$f"; done
 	for f in pdp6 pdp6-instructions pdp6-traps pdp6-faults pdp6-pi pdp6-pi-sequences pdp6-pi-user pdp6-pi-devices pdp6-pi-transfers pdp6-pi-block pdp6-io pdp6-io-traps pdp6-io-user pdp6-io-attached-traps pdp6-pi-contention ka10 ki10 kl10 ks10 kl10-dfkfb kl10b-zotz; do rm -f "${DESTDIR}${DATADIR}/p10perf-reference/$$f.tsv"; done
 	for f in ${SIMH_NAMES}; do rm -f "${DESTDIR}${DATADIR}/simh/$$f"; done
 	rm -f "${DESTDIR}${INCLUDEDIR}/pdp10-sixbit.h" "${DESTDIR}${INCLUDEDIR}/tsfs-format.h"

@@ -88,6 +88,10 @@ def read_report(path):
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     metadata_lines = text.split("\n========== ", 1)[0].splitlines()
     if "machine=ka10" in metadata_lines:
+        if any(line in metadata_lines for line in
+               ("emulator=ka10-rtl", "emulator=ka10-rtl-ma10",
+                "emulator=ka10-rtl-161c")):
+            return read_ka10_rtl_report(text)
         return read_ka10_report(text)
     if "machine=ki10" in metadata_lines:
         return read_ki10_report(text)
@@ -168,6 +172,80 @@ def read_report(path):
                 "nominal_memory_service_ns": nominal_memory_service(memory),
                 "memory_reference": "DEC-F67-162-161C-196604-table1-1"}
                if memory is not None else {})}
+
+
+def read_ka10_rtl_report(text):
+    """Read ordinary completed RTL intervals, not a physical clock oracle.
+
+    The native batch adapter already validates each execution. Recheck
+    the archived boundary/count identities and MA10 grant aggregates.
+    PI, UUO and fetch faults have different boundaries and remain outside
+    this optimization comparison domain.
+    """
+    header = text.split("\n========== ", 1)[0].splitlines()
+    emulators = [line.split("=", 1)[1] for line in header
+                 if line.startswith("emulator=")]
+    if len(emulators) != 1 or emulators[0] not in (
+            "ka10-rtl", "ka10-rtl-ma10", "ka10-rtl-161c"):
+        raise ValueError("invalid KA10 RTL backend")
+    emulator = emulators[0]
+    metadata, sep, body = text.partition("========== " + emulator + " output ==========\n")
+    output, diag_sep, diagnostics = body.partition("========== backend diagnostics ==========\n")
+    if not sep or not diag_sep or any(metadata.splitlines().count(k) != 1 for k in
+            ("machine=ka10", "emulator="+emulator, "termination=HALT", "rc=0", "result=PASS")):
+        raise ValueError("not a successful KA10 RTL report")
+    stops = STOP.findall(output)
+    if len(stops) != 1:
+        raise ValueError("missing or duplicate RTL HALT")
+    lines = [line for line in diagnostics.splitlines() if line.startswith("KA10_RTL_")]
+    if not lines:
+        raise ValueError("missing RTL profile")
+    model = re.fullmatch(r"KA10_RTL_MODEL ([0-9a-f]{64}) (MA10-EXPERIMENTAL|161C) 20ns", lines[0])
+    if not model:
+        raise ValueError("invalid RTL model identity")
+    memory = "ma10" if model[2] == "MA10-EXPERIMENTAL" else "161c"
+    if emulator != "ka10-rtl" and emulator != "ka10-rtl-"+memory:
+        raise ValueError("wrong RTL memory model")
+    tag = "KA10_RTL_MA10_EXPERIMENTAL" if memory == "ma10" else "KA10_RTL_161C"
+    counts, grants = {}, {}
+    total = grant_total = None
+    for line in lines[1:]:
+        row = re.fullmatch(r"KA10_RTL_INTERVAL [0-7]{6} ([0-7]{3}) ([0-9]+)", line)
+        if row:
+            if total is not None or int(row[2]) <= 0:
+                raise ValueError("invalid RTL interval")
+            bucket = counts.setdefault(row[1], {"intervals": 0, "ticks": 0})
+            bucket["intervals"] += 1
+            bucket["ticks"] += int(row[2])
+            continue
+        row = re.fullmatch(tag + r" ([0-9]+) ([0-9]+)", line)
+        if row and total is None:
+            total = tuple(map(int, row.groups()))
+            continue
+        row = re.fullmatch(r"KA10_RTL_FETCH_TOTAL ([0-9]+) ([0-9]+)", line)
+        if memory == "ma10" and row and total is not None and grant_total is None:
+            grant_total = tuple(map(int, row.groups()))
+            continue
+        row = re.fullmatch(r"KA10_RTL_FETCH_OP ([0-7]{3}) ([0-9]+) ([0-9]+)", line)
+        if (memory == "ma10" and row and grant_total is not None and
+                row[1] not in grants and 0 < int(row[2]) <= int(row[3])):
+            grants[row[1]] = {"intervals": int(row[2]), "ticks": int(row[3])}
+            continue
+        raise ValueError("unsupported or malformed ordinary RTL profile record")
+    intervals = sum(row["intervals"] for row in counts.values())
+    ticks = sum(row["ticks"] for row in counts.values())
+    if not intervals or total != (intervals, ticks) or intervals != int(stops[0])-1:
+        raise ValueError("inconsistent RTL interval totals")
+    if memory == "ma10" and (grant_total is None or
+            {op: row["intervals"] for op, row in grants.items()} !=
+            {op: row["intervals"] for op, row in counts.items()} or
+            grant_total != (intervals, sum(row["ticks"] for row in grants.values()))):
+        raise ValueError("inconsistent RTL fetch totals")
+    # Keep both models on the same IT0 boundary. Grant-to-grant totals
+    # are not substituted for IT0 ticks or mixed with 161C measurements.
+    return {"schema": "p10perf-ka10-rtl-it0-"+memory, "model": model[1],
+            "intervals": intervals, "ticks": ticks, "opcodes": counts,
+            "complete": True, "terminal_instruction_excluded": True}
 
 
 def read_ka10_report(text):
@@ -556,6 +634,8 @@ def report(profile):
         return report_ki10(profile)
     if profile["schema"].startswith("p10perf-ka10-v"):
         return report_ka10(profile)
+    if profile["schema"].startswith("p10perf-ka10-rtl-it0-"):
+        print("KA10 experimental RTL IT0 intervals (not physical calibration)")
     print("Completed outer intervals: %d" % profile["intervals"])
     print("Logical pulse-delay ticks: %d (not physical time)" % profile["ticks"])
     print("Opcode   Intervals       Ticks")
@@ -622,6 +702,11 @@ def compare(old, new, threshold):
         print("KA10 nominal ns: %d -> %d (%+.4f%%)" %
               (old["nominal_ns"], new["nominal_ns"], delta))
         return int(delta > threshold)
+    if (old["schema"].startswith("p10perf-ka10-rtl-it0-") or
+            new["schema"].startswith("p10perf-ka10-rtl-it0-")):
+        if old["schema"] != new["schema"]:
+            raise ValueError("different RTL IT0 model schemas")
+        print("KA10 experimental RTL IT0 comparison, not physical timing")
     if old["model"] != new["model"]:
         raise ValueError("different model identifiers")
     if old["ticks"] <= 0:

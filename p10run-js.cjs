@@ -34,7 +34,7 @@ function loadAbsolute(context, filename, base, entry) {
     const count = Math.floor(size / half), bss = size % 0o200000;
     if (Math.floor(h / half) !== 0o447062 || (meta % half < 1 || meta % half > 1024) ||
         Math.floor(meta / half) > count || h % half >= count ||
-        entry !== base + h % half || base < 16 || base + count + bss > half ||
+        entry !== base + h % half || base < 16 || base + count + bss > (context.memoryWords || half) ||
         data.length !== (3 + count + Math.ceil(count / 36)) * 8)
         throw Error("invalid absolute DXR2 layout");
     // p10run links at the final address. Never silently relocate a file.
@@ -83,7 +83,13 @@ async function ka10(root) {
     // Keep diagnostic chatter out of the machine-readable output.
     cpu.printf = bus.printf = () => {};
     cpu.initBus({panel: null}, bus, cpu, null);
-    if (!bus.addMemory(0, half, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
+    // Configure real populated core in whole PCjs memory blocks.
+    const memoryText = process.env.P10RUN_PCJS_MEMORY_WORDS || String(half);
+    const memoryWords = Number(memoryText);
+    if (!/^[0-9]+$/.test(memoryText) || !Number.isSafeInteger(memoryWords) ||
+        memoryWords < bus.nBlockSize || memoryWords > half || memoryWords % bus.nBlockSize)
+        throw Error("invalid KA10 memory capacity (whole 16K-word banks required)");
+    if (!bus.addMemory(0, memoryWords, Memory.TYPE.RAM)) throw Error("KA10 RAM setup failed");
     cpu.reset();
     const cty = new SerialPort({id: "batch.cty", adapter: 0});
     cty.printf = () => {};
@@ -109,8 +115,12 @@ async function ka10(root) {
         return undefinedOp(...args);
     };
     return {
+        memoryWords,
         writeWordByPhysical(a, w) { bus.setWordDirect(a, w); },
-        read(a) { return bus.getWordDirect(a); },
+        read(a) {
+            if (a >= memoryWords) throw Error("readback outside populated KA10 core");
+            return bus.getWordDirect(a);
+        },
         start(entry) { cpu.setPC(entry); },
         pc() { return cpu.getPC(); },
         atLowCore() {
