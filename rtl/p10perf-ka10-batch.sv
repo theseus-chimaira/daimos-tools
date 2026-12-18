@@ -15,7 +15,9 @@ module ka10_batch;
         .start_address(start_address), .memory_idle(memory_idle));
 
     string fixture, examine;
-    integer entry, base, endcode;
+    // The loader entry must be initialized; guest-written code may run
+    // anywhere in the allocated image, including BSS and its stack.
+    integer entry, base, endcode, endimage;
     longint unsigned budget, count = 0;
     integer fd, rc, index, address;
     reg [17:0] fetch_pc;
@@ -121,9 +123,10 @@ module ka10_batch;
             !$value$plusargs("entry=%d", entry) ||
             !$value$plusargs("base=%d", base) ||
             !$value$plusargs("endcode=%d", endcode) ||
+            !$value$plusargs("endimage=%d", endimage) ||
             !$value$plusargs("budget=%d", budget) ||
             base < 512 || entry < base || entry >= endcode ||
-            endcode > 16384 || budget == 0)
+            endimage < endcode || endimage > 16384 || budget == 0)
             $fatal(1, "invalid KA10 RTL request");
 `ifdef KA10_MA10
         for (i = 0; i < 512; i = i + 1) begin
@@ -194,8 +197,8 @@ module ka10_batch;
                         dut.ka10.pi_rq ? "PI" : "UUO", cycle - start_cycle);
                     fault_decode = 1;
                     fetch_fault = 0;
-                end else if (int'(fetch_pc) < base || int'(fetch_pc) >= endcode)
-                    $fatal(1, "successful fetch outside linked image");
+                end else if (int'(fetch_pc) < base || int'(fetch_pc) >= endimage)
+                    $fatal(1, "successful fetch outside allocated image");
             end
             if (dut.ka10.it1 && dut.ka10.pi_rq) begin
                 if (!pending || discarded || vector_slot || uuo_slot || dut.ka10.pi_cyc)
@@ -286,7 +289,7 @@ module ka10_batch;
                     end else if (xct_slot) begin
                         if (discarded || vector_slot || dut.ka10.e_uuof ||
                             !dut.ka10.e_xctf || dut.ka10.pc != xct_pc ||
-                            int'(dut.ka10.ma) < base || int'(dut.ka10.ma) >= endcode)
+                            int'(dut.ka10.ma) < base || int'(dut.ka10.ma) >= endimage)
                             $fatal(1, "unsupported XCT boundary");
                         fetch_pc = dut.ka10.ma;
                     end else if (dut.ka10.e_uuof || dut.ka10.e_xctf)
@@ -310,13 +313,13 @@ module ka10_batch;
                     end else begin
                         if (discarded)
                             $fatal(1, "missing PI vector");
-                        if (int'(dut.ka10.pc) < base || int'(dut.ka10.pc) >= endcode) begin
-                            // Out-of-image fetch is admitted only as a
+                        if (int'(dut.ka10.pc) < base || int'(dut.ka10.pc) >= endimage) begin
+                            // Out-of-allocation fetch is admitted only as a
                             // candidate fault; IT1 must observe the alarm.
                             if (!(dut.ka10.pc >= 18'o40000 ||
                                   (dut.ka10.ex_user || dut.ka10.ex_mode_sync) &&
                                   (dut.ka10.pc >> 10) > dut.ka10.pr))
-                                $fatal(1, "fetch outside linked image");
+                                $fatal(1, "fetch outside allocated image");
                         end
                         fetch_pc = dut.ka10.pc;
                     end

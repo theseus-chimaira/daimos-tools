@@ -30,7 +30,9 @@ def main():
             common = root / "p10perf-ks10-rtl-batch"
         request = runpy.run_path(str(common))["request"]
         base, entry, budget, addresses, words, bss = request(args.batch)
-        if base + len(words) + bss > 16384 or any(a >= 16384 for a in addresses):
+        endcode = base + len(words)
+        endimage = endcode + bss
+        if endimage > 16384 or any(a >= 16384 for a in addresses):
             raise ValueError("outside original 16K memory")
         if args.memory:
             model_root = Path(os.environ.get("P10PERF_KA_RTL_ROOT",
@@ -70,7 +72,8 @@ def main():
             # The guest instruction budget remains enforced by the RTL.
             result = subprocess.run([str(binary), "+fixture="+str(fixture),
                                      "+examine="+str(examine), "+entry=%d" % entry,
-                                     "+base=%d" % base, "+endcode=%d" % (base+len(words)),
+                                     "+base=%d" % base, "+endcode=%d" % endcode,
+                                     "+endimage=%d" % endimage,
                                      "+budget=%d" % budget], cwd=d, capture_output=True,
                                     text=True)
         if result.returncode:
@@ -81,7 +84,7 @@ def main():
             raise ValueError("incomplete RTL readback")
         stop = re.fullmatch(r"P10RUN_STOP_V1 (HALT|STEP_LIMIT) ([0-7]{6}) ([0-9]+)", records[0])
         if (not stop or not 1 <= int(stop[3]) <= budget or
-                (stop[1] == "HALT" and not base <= int(stop[2], 8) < base+len(words)) or
+                (stop[1] == "HALT" and not base <= int(stop[2], 8) < endimage) or
                 (stop[1] == "STEP_LIMIT" and int(stop[3]) != budget)):
             raise ValueError("invalid RTL stop")
         for i, address in enumerate(addresses):
@@ -93,7 +96,7 @@ def main():
         matches = [re.fullmatch(r"KA10_RTL_INTERVAL ([0-7]{6}) ([0-7]{3}) ([0-9]+)", r) for r in rows]
         summary = re.fullmatch(tag + r" ([0-9]+) ([0-9]+)", total[0]) if len(total)==1 else None
         # A failed ordinary fetch has an IT1 response but no core grant.
-        # Admit its out-of-image PC only with an observed zero-response
+        # Admit its out-of-allocation PC only with an observed zero-response
         # fault and the corresponding actual PI or monitor UUO entry.
         faults = [line for line in lines if line.startswith("KA10_RTL_IFETCH_FAULT ")]
         fault = re.fullmatch(r"KA10_RTL_IFETCH_FAULT ([0-7]{6})\s+(PROTECTION|NXM)\s+(PI|UUO) ([0-9]+)", faults[0]) if len(faults) == 1 else None
@@ -108,7 +111,7 @@ def main():
             for line in records:
                 row = re.fullmatch(r"KA10_RTL_UUO_" + kind +
                                    r" ([0-7]{6}) (000041|000061) ([0-7]{3}) ([0-9]+)", line)
-                if (not row or not (base <= int(row[1], 8) < base+len(words) or
+                if (not row or not (base <= int(row[1], 8) < endimage or
                         fault and fault[1] == row[1] and fault[3] == "UUO" and row[3] == "000") or
                         not (int(row[3], 8) <= 0o127 or row[3] in ("254", "700")) or
                         int(row[2], 8) != (0o61 if 0o100 <= int(row[3], 8) <= 0o127 else 0o41) or
@@ -136,7 +139,7 @@ def main():
             for line in records:
                 row = re.fullmatch(r"KA10_RTL_PI_" + kind +
                                    r" ([0-7]{6}) ([0-7]{6}) ([0-9]+)", line)
-                if (not row or not (base <= int(row[1], 8) < base+len(words) or
+                if (not row or not (base <= int(row[1], 8) < endimage or
                         fault and fault[1] == row[1] and fault[3] == "PI") or
                         int(row[2], 8) not in range(0o42, 0o57, 2) or int(row[3]) == 0):
                     raise ValueError("invalid PI entry record")

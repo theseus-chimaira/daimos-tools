@@ -12,7 +12,9 @@ module pdp6_batch;
         .power(power), .start_switch(start_switch),
         .start_address(start_address), .memory_idle(memory_idle));
     string fixture, examine, reason;
-    integer entry, base, endcode;
+    // The loader entry must be initialized; guest-written code may run
+    // anywhere in the allocated image, including BSS and its stack.
+    integer entry, base, endcode, endimage;
     longint unsigned budget, count = 0, cycle = 0, progress = 0;
     reg pending = 0, decoded = 0, seen_run = 0;
     reg [0:8] opcode;
@@ -26,9 +28,10 @@ module pdp6_batch;
             !$value$plusargs("entry=%d", entry) ||
             !$value$plusargs("base=%d", base) ||
             !$value$plusargs("endcode=%d", endcode) ||
+            !$value$plusargs("endimage=%d", endimage) ||
             !$value$plusargs("budget=%d", budget) ||
             base < 512 || entry < base || entry >= endcode ||
-            endcode > 16384 || budget == 0)
+            endimage < endcode || endimage > 16384 || budget == 0)
             $fatal(1, "invalid PDP-6 RTL request");
         start_address = entry[17:0];
         for (i = 0; i < 16384; i = i+1) dut.mem16k.ram.ram[i] = 0;
@@ -80,8 +83,8 @@ module pdp6_batch;
                     reason = "STEP_LIMIT";
                 end else begin
                     fetch_pc = dut.cpu.pc;
-                    if (int'(fetch_pc) < base || int'(fetch_pc) >= endcode)
-                        $fatal(1, "fetch outside linked image");
+                    if (int'(fetch_pc) < base || int'(fetch_pc) >= endimage)
+                        $fatal(1, "fetch outside allocated image");
                     pending = 1;
                     decoded = 0;
                     blt_words = 0;

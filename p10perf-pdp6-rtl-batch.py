@@ -27,7 +27,9 @@ def main():
             common = root / "p10perf-ks10-rtl-batch"
         base, entry, budget, addresses, words, bss = runpy.run_path(
             str(common))["request"](args.batch)
-        if base + len(words) + bss > 16384 or any(a >= 16384 for a in addresses):
+        endcode = base + len(words)
+        endimage = endcode + bss
+        if endimage > 16384 or any(a >= 16384 for a in addresses):
             raise ValueError("outside original 16K memory")
         default = root.parent / "share/daimos-tools/pdp6-rtl/161c"
         build = Path(os.environ.get("P10PERF_PDP6_RTL_BUILD", str(default))).resolve()
@@ -53,7 +55,8 @@ def main():
             examine.write_text("".join("%o\n" % a for a in addresses), encoding="ascii")
             result = subprocess.run([str(binary), "+fixture="+str(fixture),
                                      "+examine="+str(examine), "+entry=%d" % entry,
-                                     "+base=%d" % base, "+endcode=%d" % (base+len(words)),
+                                     "+base=%d" % base, "+endcode=%d" % endcode,
+                                     "+endimage=%d" % endimage,
                                      "+budget=%d" % budget], cwd=d, capture_output=True,
                                     text=True, check=True)
         records = [line for line in result.stdout.splitlines() if line.startswith("P10RUN_")]
@@ -61,7 +64,7 @@ def main():
             raise ValueError("incomplete PDP-6 RTL result")
         stop = re.fullmatch(r"P10RUN_STOP_V1 (HALT|STEP_LIMIT) ([0-7]{6}) ([0-9]+)", records[0])
         if (not stop or not 1 <= int(stop[3]) <= budget or
-                not base <= int(stop[2], 8) < base+len(words) or
+                not base <= int(stop[2], 8) < endimage or
                 (stop[1] == "STEP_LIMIT" and int(stop[3]) != budget)):
             raise ValueError("invalid PDP-6 RTL stop")
         for i, address in enumerate(addresses):
