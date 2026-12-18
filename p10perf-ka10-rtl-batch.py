@@ -66,11 +66,13 @@ def main():
                     out.write("%09x\n" % word)
             examine = d / "examine"
             examine.write_text("".join("%o\n" % a for a in addresses), encoding="ascii")
+            # p10run owns the wall deadline and complete process group.
+            # The guest instruction budget remains enforced by the RTL.
             result = subprocess.run([str(binary), "+fixture="+str(fixture),
                                      "+examine="+str(examine), "+entry=%d" % entry,
                                      "+base=%d" % base, "+endcode=%d" % (base+len(words)),
                                      "+budget=%d" % budget], cwd=d, capture_output=True,
-                                    text=True, timeout=60)
+                                    text=True)
         if result.returncode:
             raise ValueError("RTL rejected guest: " + (result.stdout+result.stderr)[-2000:])
         lines = result.stdout.splitlines()

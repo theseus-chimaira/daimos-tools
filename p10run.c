@@ -476,18 +476,62 @@ static const char *machine_ini_name(const char *m)
     return "pdp10-kl.ini";
 }
 
+/* A backend may launch its own simulator.  The runner owns that entire
+ * process group, not just the adapter that it can waitpid(). */
+static volatile sig_atomic_t run_interrupted;
+
+static void run_interrupt(int sig)
+{
+    run_interrupted = sig;
+}
+
+static void stop_group(pid_t pid)
+{
+    if (kill(-pid, SIGKILL) < 0 && errno == ESRCH)
+        (void)kill(pid, SIGKILL);
+    while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+        ;
+}
+
 static int run_wait_logs(char *const argv[], const char *cwd, const char *log,
                          const char *errlog, int timeout)
 {
+    static const int signals[] = { SIGINT, SIGTERM, SIGHUP };
+    struct sigaction action, previous[sizeof(signals) / sizeof(signals[0])];
+    struct timespec start, now, poll_delay;
     pid_t pid;
-    int status;
+    int status, result, sig, installed;
     int fd;
-    long elapsed_ms;
-    struct timespec poll_delay;
+    int i;
+
+    result = -1;
+    installed = 0;
+    run_interrupted = 0;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = run_interrupt;
+    sigemptyset(&action.sa_mask);
+    for (i = 0; i < (int)(sizeof(signals) / sizeof(signals[0])); i++) {
+        if (sigaction(signals[i], NULL, &previous[i]) < 0)
+            goto restore;
+        if (previous[i].sa_handler != SIG_IGN &&
+            sigaction(signals[i], &action, NULL) < 0)
+            goto restore;
+        installed++;
+    }
+    if (timeout > 0 && clock_gettime(CLOCK_MONOTONIC, &start) < 0)
+        goto restore;
+    if (run_interrupted)
+        goto restore;
     pid = fork();
     if (pid < 0)
-        return -1;
+        goto restore;
     if (pid == 0) {
+        if (setpgid(0, 0) < 0)
+            _exit(126);
+        for (i = 0; i < installed; i++) {
+            if (sigaction(signals[i], &previous[i], NULL) < 0)
+                _exit(126);
+        }
         if (cwd != NULL && chdir(cwd) != 0)
             _exit(126);
         if (log != NULL) {
@@ -509,32 +553,55 @@ static int run_wait_logs(char *const argv[], const char *cwd, const char *log,
         execv(argv[0], argv);
         _exit(127);
     }
-    elapsed_ms = 0;
-    poll_delay.tv_sec = 0;
-    poll_delay.tv_nsec = 10000000L;
+    /* Close the fork/exec race: either side may establish the group first. */
+    if (setpgid(pid, pid) < 0 && errno != EACCES && errno != ESRCH) {
+        stop_group(pid);
+        goto restore;
+    }
     for (;;) {
         pid_t r;
+        if (run_interrupted) {
+            stop_group(pid);
+            goto restore;
+        }
         r = waitpid(pid, &status, WNOHANG);
         if (r == pid)
             break;
-        if (r < 0)
-            return -1;
-        if (timeout > 0 && elapsed_ms >= (long)timeout * 1000L) {
-            kill(pid, SIGKILL);
-            waitpid(pid, &status, 0);
-            return 124;
+        if (r < 0) {
+            if (errno == EINTR)
+                continue;
+            goto restore;
         }
-        while (nanosleep(&poll_delay, &poll_delay) != 0 && errno == EINTR)
-            ;
+        if (timeout > 0) {
+            if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
+                stop_group(pid);
+                goto restore;
+            }
+            if (now.tv_sec - start.tv_sec > timeout ||
+                (now.tv_sec - start.tv_sec == timeout &&
+                 now.tv_nsec >= start.tv_nsec)) {
+                stop_group(pid);
+                result = 124;
+                goto restore;
+            }
+        }
         poll_delay.tv_sec = 0;
         poll_delay.tv_nsec = 10000000L;
-        elapsed_ms += 10L;
+        (void)nanosleep(&poll_delay, NULL);
     }
     if (WIFEXITED(status))
-        return WEXITSTATUS(status);
-    if (WIFSIGNALED(status))
-        return 128 + WTERMSIG(status);
-    return 1;
+        result = WEXITSTATUS(status);
+    else if (WIFSIGNALED(status))
+        result = 128 + WTERMSIG(status);
+    else
+        result = 1;
+restore:
+    sig = run_interrupted;
+    for (i = 0; i < installed; i++)
+        (void)sigaction(signals[i], &previous[i], NULL);
+    if (sig)
+        exit(128 + sig);
+    return result;
 }
 
 static int run_wait(char *const argv[], const char *cwd, const char *log,
