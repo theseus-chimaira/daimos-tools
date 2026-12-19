@@ -134,7 +134,9 @@ static void dump_symbols(const struct dobj_object *obj)
         s = &obj->symbols[i];
         printf("%4lu %-6s %-5s ", i + 1UL,
                s->kind == DOBJ_SYM_DEF ? "DEF" :
-               s->kind == DOBJ_SYM_UNDEF ? "UNDEF" : "?",
+               s->kind == DOBJ_SYM_UNDEF ? "UNDEF" :
+               s->kind == DOBJ_SYM_WEAK_DEF ? "WDEF" :
+               s->kind == DOBJ_SYM_WEAK_UNDEF ? "WUNDEF" : "?",
                section_name(s->sec));
         print_word(s->value);
         printf(" %s\n", s->name);

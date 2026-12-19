@@ -7,9 +7,15 @@
 #define DOBJ_SEC_TEXT 1
 #define DOBJ_SEC_DATA 2
 #define DOBJ_SEC_BSS  3
+/* Symbol RH18 relocation only: clear the entire pointer if weak is absent. */
+#define DOBJ_SEC_WEAK_PTR 4
 
 #define DOBJ_SYM_DEF   1
 #define DOBJ_SYM_UNDEF 2
+#define DOBJ_SYM_WEAK_DEF 3
+#define DOBJ_SYM_WEAK_UNDEF 4
+#define DOBJ_SYMBOL_DEFINED(k) ((k) == DOBJ_SYM_DEF || (k) == DOBJ_SYM_WEAK_DEF)
+#define DOBJ_SYMBOL_WEAK(k) ((k) == DOBJ_SYM_WEAK_DEF || (k) == DOBJ_SYM_WEAK_UNDEF)
 
 #define DOBJ_RELOC_LOCAL_RH18  1
 #define DOBJ_RELOC_SYMBOL_RH18 2

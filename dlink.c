@@ -542,9 +542,21 @@ static int rebuild_defs(struct linker *l)
         for (si = 0UL; si < o->symbol_count; si++) {
             struct dobj_symbol *s;
             s = &o->symbols[si];
-            if (s->kind != DOBJ_SYM_DEF)
+            int di;
+            if (!DOBJ_SYMBOL_DEFINED(s->kind))
                 continue;
-            if (find_def(l, s->name) >= 0) {
+            di = find_def(l, s->name);
+            if (di >= 0) {
+                struct global_def *d = &l->defs[di];
+                const struct dobj_symbol *old =
+                    &l->objects[d->object_index].obj.symbols[d->symbol_index];
+                if (s->kind == DOBJ_SYM_WEAK_DEF)
+                    continue; /* First weak definition wins unless strong. */
+                if (old->kind == DOBJ_SYM_WEAK_DEF) {
+                    d->object_index = oi;
+                    d->symbol_index = si;
+                    continue;
+                }
                 fprintf(stderr, "dlink: duplicate global: %s\n", s->name);
                 return -1;
             }
@@ -604,7 +616,7 @@ static int try_extract(struct linker *l, const char *name)
          * member, not merely an object that happens to resolve another
          * import. Keep archive extraction lazy. */
         for (si = 0UL; si < obj.symbol_count; ++si)
-            if (obj.symbols[si].kind == DOBJ_SYM_DEF &&
+            if (DOBJ_SYMBOL_DEFINED(obj.symbols[si].kind) &&
                 strcmp(obj.symbols[si].name, name) == 0)
                 break;
         if (si == obj.symbol_count) {
@@ -1022,8 +1034,12 @@ static int apply_relocs(struct linker *l, struct dobj_word *image,
                 if (r->target_sec == DOBJ_SEC_ABS) {
                     int di = find_def(l, lo->obj.symbols[r->symbol - 1UL].name);
                     const struct dobj_symbol *s;
-                    if (di < 0)
-                        return -1;
+                    if (di < 0) {
+                        if (lo->obj.symbols[r->symbol - 1UL].kind != DOBJ_SYM_WEAK_UNDEF)
+                            return -1;
+                        anchor = dobj_word_halves(0UL, 0UL);
+                        relative = 0;
+                    } else {
                     s = definition_symbol(l, di);
                     if (s->sec == DOBJ_SEC_ABS) {
                         anchor = s->value;
@@ -1032,6 +1048,7 @@ static int apply_relocs(struct linker *l, struct dobj_word *image,
                         if (symbol_address(l, di, &target, &relative) != 0)
                             return -1;
                         anchor = dobj_word_halves(0UL, target);
+                    }
                     }
                 } else {
                     target = section_base(l, lo, r->target_sec) + r->symbol;
@@ -1114,12 +1131,20 @@ static int apply_relocs(struct linker *l, struct dobj_word *image,
                     continue;
                 }
                 di = find_def(l, u->name);
-                if (di < 0)
-                    return -1;
+                if (di < 0) {
+                    if (u->kind != DOBJ_SYM_WEAK_UNDEF)
+                        return -1;
+                    if (r->target_sec == DOBJ_SEC_WEAK_PTR) {
+                        image[loc] = dobj_word_halves(0UL, 0UL);
+                        continue;
+                    }
+                    target = 0UL;
+                    relative = 0;
+                }
                 /* Fold maps describe original TEXT offsets. A named
                  * relocation with an addend must map the complete
                  * original target, just as a local relocation does. */
-                if (l->fold_count != 0 &&
+                else if (l->fold_count != 0 &&
                     definition_symbol(l, di)->sec == DOBJ_SEC_TEXT) {
                     const struct global_def *d = &l->defs[di];
                     const struct dobj_symbol *s = definition_symbol(l, di);
@@ -1258,7 +1283,12 @@ static int relocate_extended(struct linker *l)
                 if (r->symbol == 0UL || r->symbol > o->obj.symbol_count)
                     return -1;
                 di = find_def(l, o->obj.symbols[r->symbol - 1UL].name);
-                if (di < 0 || symbol_address(l, di, &target, &relative) != 0)
+                if (di < 0) {
+                    if (o->obj.symbols[r->symbol - 1UL].kind != DOBJ_SYM_WEAK_UNDEF)
+                        return -1;
+                    target = 0UL;
+                    relative = 0;
+                } else if (symbol_address(l, di, &target, &relative) != 0)
                     return -1;
             }
             /* Both operands fit 30 bits; check before adding, even on a

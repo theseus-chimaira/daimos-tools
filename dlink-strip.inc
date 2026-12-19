@@ -131,8 +131,29 @@ static int strip_mark_objects(struct linker *l,
                 if (l->daimos_uuo_relax && daimos_uuo_veneer(name) &&
                     direct_pushj17_reloc(&o, r, name))
                     continue;
+                if (DOBJ_SYMBOL_WEAK(o.symbols[r->symbol - 1UL].kind))
+                    continue; /* Optional references never extract archives. */
                 if (strip_mark_symbol(l, name) != 0)
                     return -1;
+            }
+        }
+        /* Rescan weak references after strong references have extracted
+         * archive members. Preserve the currently selected definition. */
+        for (oi = 0; oi < l->object_count; ++oi) {
+            const struct dobj_object *o = &l->objects[oi].obj;
+            unsigned long si;
+            if (l->objects[oi].gc_state == 0) continue;
+            for (si = 0UL; si < o->symbol_count; ++si) {
+                int di, provider;
+                if (!DOBJ_SYMBOL_WEAK(o->symbols[si].kind) ||
+                    !symbol_has_relocation(o, si)) continue;
+                di = find_def(l, o->symbols[si].name);
+                if (di < 0) continue;
+                provider = l->defs[di].object_index;
+                if (!l->objects[provider].gc_state) {
+                    l->objects[provider].gc_state = 1;
+                    scanned = 1;
+                }
             }
         }
     } while (scanned);

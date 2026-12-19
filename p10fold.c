@@ -254,7 +254,7 @@ symbol_at(const struct input *in, unsigned long off)
         for (i = 0UL; i < in->obj.symbol_count; i++) {
                 const struct dobj_symbol *s = &in->obj.symbols[i];
 
-                if (s->kind == DOBJ_SYM_DEF && s->sec == DOBJ_SEC_TEXT &&
+                if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh == off)
                         return s->name;
         }
@@ -271,7 +271,7 @@ enclosing_symbol(const struct input *in, unsigned long off)
         for (i = 0UL; i < in->obj.symbol_count; i++) {
                 const struct dobj_symbol *s = &in->obj.symbols[i];
 
-                if (s->kind != DOBJ_SYM_DEF || s->sec != DOBJ_SEC_TEXT ||
+                if (!DOBJ_SYMBOL_DEFINED(s->kind) || s->sec != DOBJ_SEC_TEXT ||
                     s->value.rh > off)
                         continue;
                 if (name == NULL || s->value.rh >= best) {
@@ -291,7 +291,7 @@ next_symbol(const struct input *in, unsigned long off)
         for (i = 0UL; i < in->obj.symbol_count; i++) {
                 const struct dobj_symbol *s = &in->obj.symbols[i];
 
-                if (s->kind == DOBJ_SYM_DEF && s->sec == DOBJ_SEC_TEXT &&
+                if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh > off && s->value.rh < next)
                         next = s->value.rh;
         }
@@ -397,7 +397,7 @@ isolated_block(const struct input *in, unsigned long off,
         for (i = 0UL; i < in->obj.symbol_count; i++) {
                 const struct dobj_symbol *s = &in->obj.symbols[i];
 
-                if (s->kind == DOBJ_SYM_DEF && s->sec == DOBJ_SEC_TEXT &&
+                if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh > off && s->value.rh < off + words)
                         return 0;
         }
@@ -448,7 +448,7 @@ jump_foldable_block(const struct input *in, unsigned long off,
         for (i = 0UL; i < in->obj.symbol_count; i++) {
                 const struct dobj_symbol *s = &in->obj.symbols[i];
 
-                if (s->kind == DOBJ_SYM_DEF && s->sec == DOBJ_SEC_TEXT &&
+                if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh > off && s->value.rh < off + words)
                         return 0;
         }

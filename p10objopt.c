@@ -184,7 +184,7 @@ build_blocks(const struct dobj_object *o, struct block **out)
                 return 0;
         leader[0] = 1;
         for (i = 0; i < o->symbol_count; i++)
-                if (o->symbols[i].kind == DOBJ_SYM_DEF &&
+                if (DOBJ_SYMBOL_DEFINED(o->symbols[i].kind) &&
                     o->symbols[i].sec == DOBJ_SEC_TEXT &&
                     o->symbols[i].value.rh < o->text_words)
                         leader[o->symbols[i].value.rh] = 1;
@@ -330,7 +330,7 @@ has_text_entry(const struct dobj_object *o, unsigned long off)
 {
         unsigned long i;
         for (i = 0; i < o->symbol_count; i++)
-                if (o->symbols[i].kind == DOBJ_SYM_DEF &&
+                if (DOBJ_SYMBOL_DEFINED(o->symbols[i].kind) &&
                     o->symbols[i].sec == DOBJ_SEC_TEXT &&
                     o->symbols[i].value.rh == off)
                         return 1;
@@ -350,7 +350,7 @@ has_named_text_entry(const struct dobj_object *o, unsigned long off)
 {
         unsigned long i;
         for (i = 0; i < o->symbol_count; i++)
-                if (o->symbols[i].kind == DOBJ_SYM_DEF &&
+                if (DOBJ_SYMBOL_DEFINED(o->symbols[i].kind) &&
                     o->symbols[i].sec == DOBJ_SEC_TEXT &&
                     o->symbols[i].value.rh == off)
                         return 1;
@@ -498,7 +498,7 @@ text_symbol_before(const struct dobj_object *o, unsigned long off,
         for (i = 0UL; i < o->symbol_count; i++) {
                 const struct dobj_symbol *s = &o->symbols[i];
 
-                if (s->kind != DOBJ_SYM_DEF || s->sec != DOBJ_SEC_TEXT ||
+                if (!DOBJ_SYMBOL_DEFINED(s->kind) || s->sec != DOBJ_SEC_TEXT ||
                     s->value.rh > off)
                         continue;
                 if (best == NULL || s->value.rh > base) {
@@ -1698,7 +1698,7 @@ isolated_text_block(const struct dobj_object *o, unsigned long off,
         for (i = 0UL; i < o->symbol_count; i++) {
                 const struct dobj_symbol *s = &o->symbols[i];
 
-                if (s->kind == DOBJ_SYM_DEF && s->sec == DOBJ_SEC_TEXT &&
+                if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh > off && s->value.rh < off + words)
                         return 0;
         }
