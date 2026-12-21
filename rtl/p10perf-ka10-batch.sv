@@ -15,8 +15,8 @@ module ka10_batch;
         .start_address(start_address), .memory_idle(memory_idle));
 
     string fixture, examine;
-    // The loader entry must be initialized; guest-written code may run
-    // anywhere in the allocated image, including BSS and its stack.
+    // The loader entry must be initialized. Runtime fetches use the
+    // installed core and CPU protection, not the DXR allocation.
     integer entry, base, endcode, endimage;
     longint unsigned budget, count = 0;
     integer fd, rc, index, address;
@@ -54,18 +54,17 @@ module ka10_batch;
     reg fetch_fault_seen = 0, fault_decode = 0;
 
 
-`ifdef KA10_MA10
-    // Actual core acceptance, not the earlier IT0 request initiation.
-    // Keep the two boundaries separate. A frozen STEP_LIMIT has no
-    // following fetch, so its last IT0 interval cannot be attributed.
-    reg waiting_fetch = 0, have_fetch = 0;
-    // The instruction report uses virtual PCs. Compare the accepted
-    // core address with the lower segment's translated physical PC.
+    // The instruction report uses virtual PCs. For the qualified
+    // lower-segment user case, derive the physical core address.
     wire relocated_fetch = !vector_slot && (!uuo_slot || uuo_local) && dut.ka10.ex_user &&
                            !dut.ka10.ex_trap_cond;
     wire [17:0] physical_fetch = relocated_fetch ?
         fetch_pc + {dut.ka10.rl, 10'b0} : fetch_pc;
 
+`ifdef KA10_MA10
+    // Actual core acceptance, not the earlier IT0 request initiation.
+    // A frozen STEP_LIMIT has no following fetch to attribute.
+    reg waiting_fetch = 0, have_fetch = 0;
     reg [0:8] preceding_opcode;
     longint unsigned last_grant, grant_intervals = 0, grant_ticks = 0;
     longint unsigned grant_counts [0:511];
@@ -197,8 +196,8 @@ module ka10_batch;
                         dut.ka10.pi_rq ? "PI" : "UUO", cycle - start_cycle);
                     fault_decode = 1;
                     fetch_fault = 0;
-                end else if (int'(fetch_pc) < base || int'(fetch_pc) >= endimage)
-                    $fatal(1, "successful fetch outside allocated image");
+                end else if (physical_fetch >= 18'o40000)
+                    $fatal(1, "successful fetch outside installed core");
             end
             if (dut.ka10.it1 && dut.ka10.pi_rq) begin
                 if (!pending || discarded || vector_slot || uuo_slot || dut.ka10.pi_cyc)
@@ -289,7 +288,7 @@ module ka10_batch;
                     end else if (xct_slot) begin
                         if (discarded || vector_slot || dut.ka10.e_uuof ||
                             !dut.ka10.e_xctf || dut.ka10.pc != xct_pc ||
-                            int'(dut.ka10.ma) < base || int'(dut.ka10.ma) >= endimage)
+                            dut.ka10.ma < 18'o20 || dut.ka10.ma >= 18'o40000)
                             $fatal(1, "unsupported XCT boundary");
                         fetch_pc = dut.ka10.ma;
                     end else if (dut.ka10.e_uuof || dut.ka10.e_xctf)
@@ -313,14 +312,12 @@ module ka10_batch;
                     end else begin
                         if (discarded)
                             $fatal(1, "missing PI vector");
-                        if (int'(dut.ka10.pc) < base || int'(dut.ka10.pc) >= endimage) begin
-                            // Out-of-allocation fetch is admitted only as a
-                            // candidate fault; IT1 must observe the alarm.
-                            if (!(dut.ka10.pc >= 18'o40000 ||
-                                  (dut.ka10.ex_user || dut.ka10.ex_mode_sync) &&
-                                  (dut.ka10.pc >> 10) > dut.ka10.pr))
-                                $fatal(1, "fetch outside allocated image");
-                        end
+                        // Fast-memory execution has no core grant and
+                        // remains outside the qualified timing domain.
+                        // Let the CPU signal protection/NXM for any
+                        // other address; do not infer faults from DXR.
+                        if (dut.ka10.pc < 18'o20)
+                            $fatal(1, "unsupported fast-memory instruction fetch");
                         fetch_pc = dut.ka10.pc;
                     end
 `ifdef KA10_MA10

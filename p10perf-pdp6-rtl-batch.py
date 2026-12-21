@@ -64,7 +64,7 @@ def main():
             raise ValueError("incomplete PDP-6 RTL result")
         stop = re.fullmatch(r"P10RUN_STOP_V1 (HALT|STEP_LIMIT) ([0-7]{6}) ([0-9]+)", records[0])
         if (not stop or not 1 <= int(stop[3]) <= budget or
-                not base <= int(stop[2], 8) < endimage or
+                (stop[1] == "HALT" and not 0o20 <= int(stop[2], 8) < 0o40000) or
                 (stop[1] == "STEP_LIMIT" and int(stop[3]) != budget)):
             raise ValueError("invalid PDP-6 RTL stop")
         for i, address in enumerate(addresses):
