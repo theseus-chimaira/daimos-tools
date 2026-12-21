@@ -13,7 +13,7 @@ typedef FILE *ovl_file;
 
 #include "ovlhash.h"
 
-typedef unsigned long word;
+typedef ovl_word word;
 #define MASK 0777777777777UL
 #define HALF 0777777UL
 #define MAGIC 0445766540000UL
