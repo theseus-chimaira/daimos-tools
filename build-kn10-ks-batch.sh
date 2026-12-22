@@ -1,6 +1,8 @@
 #!/bin/sh
 # Build only KS10 variants, without changing the upstream checkout.
 set -eu
+: "${JOBS:=2}"
+case "$JOBS" in ''|*[!0-9]*|0) echo "invalid JOBS" >&2; exit 2;; esac
 tools=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source=${KLH10_SOURCE:-$HOME/git/klh10}
 PDP10_PREFIX=${PDP10_PREFIX:-/usr/local}
@@ -44,7 +46,7 @@ for variant in ks ks-its; do
         ks) pages=512 ;;
         ks-its) pages=256 ;;
     esac
-    make -C "bld-$variant" -j2 "kn10-$variant" \
+    make -C "bld-$variant" -j"$JOBS" "kn10-$variant" \
         CONFFLAGS_USR="-DPAG_MAXPHYSPGS=$pages" \
         > "$build/build-$variant.log" 2>&1 || {
         tail -60 "$build/build-$variant.log" >&2
