@@ -84,7 +84,7 @@ def main():
             raise ValueError("incomplete RTL readback")
         stop = re.fullmatch(r"P10RUN_STOP_V1 (HALT|STEP_LIMIT) ([0-7]{6}) ([0-9]+)", records[0])
         if (not stop or not 1 <= int(stop[3]) <= budget or
-                (stop[1] == "HALT" and not base <= int(stop[2], 8) < endimage) or
+                (stop[1] == "HALT" and not 0o20 <= int(stop[2], 8) < 0o40000) or
                 (stop[1] == "STEP_LIMIT" and int(stop[3]) != budget)):
             raise ValueError("invalid RTL stop")
         for i, address in enumerate(addresses):
@@ -96,7 +96,7 @@ def main():
         matches = [re.fullmatch(r"KA10_RTL_INTERVAL ([0-7]{6}) ([0-7]{3}) ([0-9]+)", r) for r in rows]
         summary = re.fullmatch(tag + r" ([0-9]+) ([0-9]+)", total[0]) if len(total)==1 else None
         # A failed ordinary fetch has an IT1 response but no core grant.
-        # Admit its out-of-allocation PC only with an observed zero-response
+        # Admit a faulting PC only with an observed zero-response
         # fault and the corresponding actual PI or monitor UUO entry.
         faults = [line for line in lines if line.startswith("KA10_RTL_IFETCH_FAULT ")]
         fault = re.fullmatch(r"KA10_RTL_IFETCH_FAULT ([0-7]{6})\s+(PROTECTION|NXM)\s+(PI|UUO) ([0-9]+)", faults[0]) if len(faults) == 1 else None
@@ -111,7 +111,7 @@ def main():
             for line in records:
                 row = re.fullmatch(r"KA10_RTL_UUO_" + kind +
                                    r" ([0-7]{6}) (000041|000061) ([0-7]{3}) ([0-9]+)", line)
-                if (not row or not (base <= int(row[1], 8) < endimage or
+                if (not row or not (0o20 <= int(row[1], 8) < 0o400000 or
                         fault and fault[1] == row[1] and fault[3] == "UUO" and row[3] == "000") or
                         not (int(row[3], 8) <= 0o127 or row[3] in ("254", "700")) or
                         int(row[2], 8) != (0o61 if 0o100 <= int(row[3], 8) <= 0o127 else 0o41) or
@@ -139,7 +139,7 @@ def main():
             for line in records:
                 row = re.fullmatch(r"KA10_RTL_PI_" + kind +
                                    r" ([0-7]{6}) ([0-7]{6}) ([0-9]+)", line)
-                if (not row or not (base <= int(row[1], 8) < endimage or
+                if (not row or not (0o20 <= int(row[1], 8) < 0o400000 or
                         fault and fault[1] == row[1] and fault[3] == "PI") or
                         int(row[2], 8) not in range(0o42, 0o57, 2) or int(row[3]) == 0):
                     raise ValueError("invalid PI entry record")
@@ -153,7 +153,28 @@ def main():
                     raise ValueError("missing instruction fetch UUO")
             elif sum(pc == fault[1] for pc, _ in entries) != 1:
                 raise ValueError("missing instruction fetch PI")
-        uuo_vectors = [m[1] for m in matches if m[2] == "264" and m[1] in ("000041", "000061")]
+        # Ordinary core execution can now use low memory, including
+        # vector addresses. Attribute a vector interval to its observed
+        # entry, never to the PC alone.
+        vector_intervals = {kind: [] for kind in ("UUO_ENTRY", "PI_ENTRY", "PI_OVERFLOW")}
+        vector_tags = tuple("KA10_RTL_" + kind + " " for kind in vector_intervals)
+        pending_vector = None
+        for line in lines:
+            if line.startswith(vector_tags):
+                fields = line.split()
+                if pending_vector is not None or len(fields) < 3:
+                    raise ValueError("invalid vector entry sequence")
+                pending_vector = (fields[0][len("KA10_RTL_"):], fields[2])
+            elif pending_vector is not None and line.startswith("KA10_RTL_INTERVAL "):
+                fields = line.split()
+                vector_kind, vector_pc = pending_vector
+                if fields[1] != vector_pc:
+                    raise ValueError("vector entry without matching interval")
+                vector_intervals[vector_kind].append((fields[1], fields[2]))
+                pending_vector = None
+        if pending_vector is not None:
+            raise ValueError("missing vector interval")
+        uuo_vectors = [pc for pc, op in vector_intervals["UUO_ENTRY"] if op == "264"]
         if uuo_vectors != [v for _, v, _ in traps]:
             raise ValueError("inconsistent monitor UUO vector intervals")
         overflows = [line for line in lines if line.startswith("KA10_RTL_PI_OVERFLOW ")]
@@ -168,9 +189,9 @@ def main():
                     for a, b in zip(matches, matches[1:])):
                 raise ValueError("inconsistent PI overflow sequence")
             odd_vectors.append(row[2])
-        if [m[1] for m in matches if int(m[1], 8) in range(0o43, 0o60, 2)] != odd_vectors:
+        if [pc for pc, op in vector_intervals["PI_OVERFLOW"] if op == "264"] != odd_vectors:
             raise ValueError("inconsistent odd PI vector intervals")
-        vector_rows = [m[1] for m in matches if int(m[1], 8) in range(0o42, 0o57, 2)]
+        vector_rows = [pc for pc, _ in vector_intervals["PI_ENTRY"]]
         if [v for _, v in entries] != vector_rows:
             raise ValueError("inconsistent PI vector intervals")
         if memory == "ma10":

@@ -12,8 +12,8 @@ module pdp6_batch;
         .power(power), .start_switch(start_switch),
         .start_address(start_address), .memory_idle(memory_idle));
     string fixture, examine, reason;
-    // The loader entry must be initialized; guest-written code may run
-    // anywhere in the allocated image, including BSS and its stack.
+    // The loader entry must be initialized. Runtime instruction fetch
+    // is bounded by the installed core, not the DXR allocation.
     integer entry, base, endcode, endimage;
     longint unsigned budget, count = 0, cycle = 0, progress = 0;
     reg pending = 0, decoded = 0, seen_run = 0;
@@ -83,8 +83,8 @@ module pdp6_batch;
                     reason = "STEP_LIMIT";
                 end else begin
                     fetch_pc = dut.cpu.pc;
-                    if (int'(fetch_pc) < base || int'(fetch_pc) >= endimage)
-                        $fatal(1, "fetch outside allocated image");
+                    if (fetch_pc < 18'o20 || fetch_pc >= 18'o40000)
+                        $fatal(1, "fetch outside qualified core");
                     pending = 1;
                     decoded = 0;
                     blt_words = 0;
