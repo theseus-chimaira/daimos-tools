@@ -48,7 +48,7 @@ module pdp6_batch;
         begin
             $display("P10RUN_STOP_V1 %s %06o %0d", reason, fetch_pc, count);
             fd = $fopen(examine, "r");
-            if (!fd) $fatal(1, "cannot open examine");
+            if (fd == 0) $fatal(1, "cannot open examine");
             index = 0;
             rc = $fscanf(fd, "%o", address);
             while (rc == 1) begin

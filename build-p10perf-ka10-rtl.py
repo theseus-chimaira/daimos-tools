@@ -41,7 +41,8 @@ def main():
         digest = hashlib.sha256(version + args.memory.encode("ascii"))
         for path in files:
             digest.update(path.name.encode("ascii") + b"\0" + path.read_bytes())
-        cmd = [args.verilator, "--binary", "--timing", "-Wno-fatal",
+        # DEC bit numbering runs from the most to the least significant bit.
+        cmd = [args.verilator, "--binary", "--timing", "-Wno-ASCRANGE",
                "--timescale", "1ns/1ns",
                "--top-module", args.cpu + "_batch", "-j", str(args.jobs),
                "--Mdir", str(dest / "obj"), "-I" + str(root / "tb"),

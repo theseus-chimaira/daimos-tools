@@ -77,7 +77,7 @@ module ka10_batch;
         begin
             $display("P10RUN_STOP_V1 %s %06o %0d", reason, pc, count);
             fd = $fopen(examine, "r");
-            if (!fd) $fatal(1, "cannot open examine file");
+            if (fd == 0) $fatal(1, "cannot open examine file");
             index = 0;
             rc = $fscanf(fd, "%o", address);
             while (rc == 1) begin
@@ -104,7 +104,7 @@ module ka10_batch;
                     $fatal(1, "incomplete MA10 instruction fetch accounting");
                 $display("KA10_RTL_FETCH_TOTAL %0d %0d", grant_intervals, grant_ticks);
                 for (op = 0; op < 512; op = op + 1)
-                    if (grant_counts[op])
+                    if (grant_counts[op] != 0)
                         $display("KA10_RTL_FETCH_OP %03o %0d %0d", op[8:0],
                                  grant_counts[op], grant_costs[op]);
             end
