@@ -64,7 +64,7 @@ int ovl_read(ovl_file f, word *dst, unsigned int n)
     for (i = 0U; i < n; ++i) {
         if (dobj_read_word(f, &w) != 0)
             return -1;
-        dst[i] = (w.lh << 18) | w.rh;
+        dst[i] = ((word)w.lh << 18) | w.rh;
     }
     return 0;
 }
@@ -104,7 +104,7 @@ static word number(const char *s,int base)
     word n;
     errno=0;
     if (!*s || *s=='-' || *s=='+') die("invalid numeric argument");
-    n=strtoul(s,&end,base);
+    n=strtoull(s,&end,base);
     if (errno || *end || n>MASK) die("invalid numeric argument");
     return n;
 }
@@ -188,8 +188,8 @@ static struct layout resident_layout(const char *map, const char *image,
     check(ovl_dxr_layout(f, 1, &l, 0));
     check(ovl_resident_layout(&l, origin, mark, base, cap, count, opt.dynamic));
     if (l.extent > opt.budget) {
-        fprintf(stderr, "ovlpack: rounded resident extent %lu exceeds user budget %lu\n",
-                l.extent, opt.budget);
+        fprintf(stderr, "ovlpack: rounded resident extent %llu exceeds user budget %llu\n",
+                (unsigned long long)l.extent, (unsigned long long)opt.budget);
         exit(1);
     }
     close_file(f); close_file(m);
@@ -244,7 +244,7 @@ static void write_manifest(const char *path,unsigned int count)
     if (fprintf(f,"\t.data\n\t.globl %s\n%s:\n",opt.symbol,opt.symbol)<0)
         die("manifest write failed");
     for (i=0;i<HEADER+count*RECORD;++i)
-        if (fprintf(f,"\t.word 0o%012lo\n",manifest[i])<0)
+        if (fprintf(f,"\t.word 0o%012llo\n",(unsigned long long)manifest[i])<0)
             die("manifest write failed");
     close_file(f);
 }
@@ -267,7 +267,7 @@ static void link_overlay(unsigned int id,word base)
     int status;
     overlay_path(input_path,id,"dxr");
     overlay_path(output_path,id,"map");
-    (void)snprintf(radix,sizeof(radix),"%lo",base);
+    (void)snprintf(radix,sizeof(radix),"%llo",(unsigned long long)base);
     pid=fork();
     if (pid<0) die("cannot start DLINK");
     if (!pid) {
@@ -330,8 +330,8 @@ static void build(void)
     close_file(f);
     path_join(output_path, opt.out, "manifest.s");
     write_manifest(output_path, n);
-    printf("DOVL: base=%06lo capacity=%lu overlays=%u file_words=%lu identity=%012lo\n",
-           l.base, opt.capacity, n, manifest[3] & HALF, manifest[1]);
+    printf("DOVL: base=%06llo capacity=%llu overlays=%u file_words=%llu identity=%012llo\n",
+           (unsigned long long)l.base, (unsigned long long)opt.capacity, n, (unsigned long long)(manifest[3] & HALF), (unsigned long long)manifest[1]);
 }
 
 static void verify(void)
@@ -356,7 +356,7 @@ static void verify(void)
     a = open_file(opt.image, "rb"); b = open_file(opt.final_image, "rb");
     check(ovl_verify_relink(a, b, &l, manifest));
     close_file(a); close_file(b);
-    printf("DOVL resident verified: rounded user extent %lu words\n", l.extent);
+    printf("DOVL resident verified: rounded user extent %llu words\n", (unsigned long long)l.extent);
 }
 static const char *value(int argc,char **argv,int *i)
 {

@@ -65,7 +65,7 @@ void ovlhash_byte(struct ovlhash *s, unsigned int b)
     s->block[s->used++]=(unsigned char)(b&255U);
     if (s->used==64U) { transform(s); s->used=0; }
 }
-unsigned long ovlhash_identity(struct ovlhash *s)
+ovl_word ovlhash_identity(struct ovlhash *s)
 {
     unsigned long hi,lo;
     int i;
@@ -76,5 +76,5 @@ unsigned long ovlhash_identity(struct ovlhash *s)
     for (i=24;i>=0;i-=8) ovlhash_byte(s,(unsigned int)(hi>>i)&255U);
     for (i=24;i>=0;i-=8) ovlhash_byte(s,(unsigned int)(lo>>i)&255U);
     /* Low 36 bits of the first five digest octets. */
-    return ((s->h[0]&0x0fffffffUL)<<8)|(s->h[1]>>24);
+    return ((ovl_word)(s->h[0]&0x0fffffffUL)<<8)|(s->h[1]>>24);
 }

@@ -39,3 +39,7 @@ __pycache__/
 *.map
 *.tmp
 *.swp
+
+/build-native-v1/
+
+/p10super
