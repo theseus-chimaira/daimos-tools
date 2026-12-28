@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sixmd-bundle.h"
+#include "p10-host.h"
 
 #define LINE_MAX_CHARS 255U
 #define IF_OPTIONS 1U
@@ -140,9 +141,9 @@ validate_operand(const char *p, int *optional, int *repeated, unsigned int *cell
 }
 
 static int
-fail(const char *path, unsigned long line, const char *why)
+fail(const char *path, p10_ulong line, const char *why)
 {
-        fprintf(stderr, "%s:%lu: %s\n", path, line, why);
+        fprintf(stderr, "%s:%llu: %s\n", path, line, why);
         return 1;
 }
 
@@ -155,7 +156,7 @@ interface_ok(unsigned int section, unsigned int entries, int none)
 
 /* Pack only a complete semantic interface, after validating the page. */
 static unsigned int
-pack_descriptor(unsigned long *words, const unsigned int *opts,
+pack_descriptor(p10_ulong *words, const unsigned int *opts,
     unsigned int o, const unsigned int *args, unsigned int a,
     unsigned int flags)
 {
@@ -163,18 +164,18 @@ pack_descriptor(unsigned long *words, const unsigned int *opts,
         memset(words,0,n*sizeof(*words));
         words[0] = SCD_HEADER(o,a,flags);
         for (i = 0; i < o; ++i)
-                words[1U+i/3U] |= (unsigned long)opts[i] << (24U-12U*(i%3U));
+                words[1U+i/3U] |= (p10_ulong)opts[i] << (24U-12U*(i%3U));
         for (i = 0; i < a; ++i)
-                words[1U+(o+2U)/3U+i/6U] |= (unsigned long)args[i] << (30U-6U*(i%6U));
+                words[1U+(o+2U)/3U+i/6U] |= (p10_ulong)args[i] << (30U-6U*(i%6U));
         return sixmd_desc_validate(words,n) ? n : 0U;
 }
 
 static int
-bundle_emit_word(unsigned long w)
+bundle_emit_word(p10_ulong w)
 {
         unsigned int j;
         for (j = 0; j < 8U; ++j) {
-                if (putchar((int)(w & 0377UL)) == EOF) return 1;
+                if (putchar((int)(w & 0377ULL)) == EOF) return 1;
                 w >>= 8U;
         }
         return 0;
@@ -182,12 +183,12 @@ bundle_emit_word(unsigned long w)
 
 static int
 check_manual(const char *path, const char *expected,
-    unsigned long *descriptor, unsigned int *length)
+    p10_ulong *descriptor, unsigned int *length)
 {
         FILE *fp;
         char buf[512], command[64];
         unsigned char options[128], exits[256];
-        unsigned long line = 0;
+        p10_ulong line = 0;
         unsigned int section = 0, seen = 0, headings = 0, entries = 0;
         unsigned int opts[SCD_MAX_OPTIONS], args[SCD_MAX_OPERANDS];
         unsigned int o = 0, a = 0, flags = 0, semantic = 0, cell;
@@ -207,7 +208,7 @@ check_manual(const char *path, const char *expected,
                  * letting strlen silently truncate malformed input. */
                 while ((c = fgetc(fp)) != EOF && c != '\n') {
                         if (!c || n == sizeof(buf) - 1U) {
-                                rc = fail(path, line + 1UL, "invalid or overlong source record");
+                                rc = fail(path, line + 1ULL, "invalid or overlong source record");
                                 break;
                         }
                         buf[n++] = (char)c;
@@ -223,7 +224,7 @@ check_manual(const char *path, const char *expected,
                 if (!validate_case_escapes(buf, level)) {
                         rc = fail(path, line, "invalid SIXBIT character or case escape"); break;
                 }
-                if (line == 1UL) {
+                if (line == 1ULL) {
                         if (strcmp(buf, "%SIXMD 1")) {
                                 rc = fail(path, line, "first record must be %SIXMD 1"); break;
                         }
@@ -285,8 +286,8 @@ check_manual(const char *path, const char *expected,
                         }
                         if (section == section_bit("EXIT STATUS")) {
                                 char *end;
-                                unsigned long status = strtoul(p, &end, 10);
-                                if (p[0] < '0' || p[0] > '9' || status > 255UL ||
+                                p10_ulong status = strtoull(p, &end, 10);
+                                if (p[0] < '0' || p[0] > '9' || status > 255ULL ||
                                     strncmp(end, " - ", 3U) || !end[3] || exits[status]) {
                                         rc = fail(path, line, "invalid or duplicate exit status"); break;
                                 }
@@ -321,7 +322,7 @@ check_manual(const char *path, const char *expected,
 
 struct bundle_entry {
         char name[SCB_NAME_CHARS+1U];
-        unsigned long desc[SCD_MAX_WORDS];
+        p10_ulong desc[SCD_MAX_WORDS];
         unsigned int length;
 };
 
@@ -374,15 +375,15 @@ sixmd_bundle(int argc, char **argv)
                 unsigned int k;
                 if (!entries[i].length) continue;
                 for (j=0U;j<SCB_NAME_WORDS;++j) {
-                        unsigned long word=0UL;
+                        p10_ulong word=0ULL;
                         for (k=0U;k<6U;++k) {
                                 unsigned int pos=6U*j+k;
                                 if (pos<strlen(entries[i].name))
-                                        word|=(unsigned long)(entries[i].name[pos]-040)<<(30U-6U*k);
+                                        word|=(p10_ulong)(entries[i].name[pos]-040)<<(30U-6U*k);
                         }
                         if (bundle_emit_word(word)) goto done;
                 }
-                if (bundle_emit_word(((unsigned long)entries[i].length<<18)|off)) goto done;
+                if (bundle_emit_word(((p10_ulong)entries[i].length<<18)|off)) goto done;
                 off+=entries[i].length;
         }
         for (i=0U;i<(unsigned int)argc;++i)
@@ -397,7 +398,7 @@ done:
 int
 main(int argc, char **argv)
 {
-        unsigned long words[SCD_MAX_WORDS];
+        p10_ulong words[SCD_MAX_WORDS];
         unsigned int i,n=0U;
         int emit=0,rc;
         if (argc>1 && !strcmp(argv[1],"--bundle"))

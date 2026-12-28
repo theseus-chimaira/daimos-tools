@@ -2,23 +2,23 @@
 #include "sixmd-desc.h"
 
 unsigned int
-sixmd_desc_option(const unsigned long *words, unsigned int i)
+sixmd_desc_option(const sixmd_word *words, unsigned int i)
 {
         return (unsigned int)((words[1U + i / 3U] >>
             (24U - 12U * (i % 3U))) & 07777UL);
 }
 
 unsigned int
-sixmd_desc_operand(const unsigned long *words, unsigned int i)
+sixmd_desc_operand(const sixmd_word *words, unsigned int i)
 {
         return (unsigned int)((words[1U + (SCD_OPTIONS(words[0]) + 2U) / 3U + i / 6U] >>
             (30U - 6U * (i % 6U))) & 077UL);
 }
 
 int
-sixmd_desc_validate(const unsigned long *words, unsigned int n)
+sixmd_desc_validate(const sixmd_word *words, unsigned int n)
 {
-        unsigned long h, seen = 0UL;
+        sixmd_word h, seen = 0;
         unsigned int i, o, a, cell, ch, k, previous = 0U;
         if (!words || !n || n > SCD_MAX_WORDS) return 0;
         h = words[0];
@@ -37,8 +37,8 @@ sixmd_desc_validate(const unsigned long *words, unsigned int n)
                 if (ch >= 'A' && ch <= 'Z') ch -= 'A';
                 else if (ch >= '0' && ch <= '9') ch = ch - '0' + 26U;
                 else return 0;
-                if (seen & (1UL << ch)) return 0;
-                seen |= 1UL << ch;
+                if (seen & ((sixmd_word)1 << ch)) return 0;
+                seen |= (sixmd_word)1 << ch;
         }
         for (; i % 3U; ++i)
                 if (sixmd_desc_option(words,i)) return 0;

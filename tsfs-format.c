@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "p10-host.h"
 
 uint64_t
 tsfs_sixbit_word(const char text[6])
@@ -40,28 +41,28 @@ tsfs_checksum36(const uint64_t *words, size_t count, size_t zero_word)
 }
 
 static int
-read_u32(FILE *f, unsigned long *vp)
+read_u32(FILE *f, p10_ulong *vp)
 {
         unsigned char b[4];
 
         if (fread(b, 1, sizeof(b), f) != sizeof(b))
                 return -1;
-        *vp = (unsigned long)b[0] |
-            ((unsigned long)b[1] << 8) |
-            ((unsigned long)b[2] << 16) |
-            ((unsigned long)b[3] << 24);
+        *vp = (p10_ulong)b[0] |
+            ((p10_ulong)b[1] << 8) |
+            ((p10_ulong)b[2] << 16) |
+            ((p10_ulong)b[3] << 24);
         return 0;
 }
 
 static int
-write_u32(FILE *f, unsigned long value)
+write_u32(FILE *f, p10_ulong value)
 {
         unsigned char b[4];
 
-        b[0] = (unsigned char)(value & 0xffUL);
-        b[1] = (unsigned char)((value >> 8) & 0xffUL);
-        b[2] = (unsigned char)((value >> 16) & 0xffUL);
-        b[3] = (unsigned char)((value >> 24) & 0xffUL);
+        b[0] = (unsigned char)(value & 0xffULL);
+        b[1] = (unsigned char)((value >> 8) & 0xffULL);
+        b[2] = (unsigned char)((value >> 16) & 0xffULL);
+        b[3] = (unsigned char)((value >> 24) & 0xffULL);
         return fwrite(b, 1, sizeof(b), f) == sizeof(b) ? 0 : -1;
 }
 
@@ -71,8 +72,8 @@ tsfs_read_image_block(const char *path, unsigned int block,
 {
         FILE *f;
         uint64_t offset;
-        unsigned long hi;
-        unsigned long lo;
+        p10_ulong hi;
+        p10_ulong lo;
         unsigned int i;
 
         if (path == NULL || words == NULL || block >= TSFS_BLOCK_COUNT)
@@ -81,13 +82,13 @@ tsfs_read_image_block(const char *path, unsigned int block,
         if (f == NULL)
                 return -1;
         offset = (uint64_t)block * TSFS_BLOCK_WORDS * 8U;
-        if (offset > (uint64_t)LONG_MAX || fseek(f, (long)offset, SEEK_SET) != 0) {
+        if (offset > (uint64_t)LONG_MAX || fseek(f, (p10_long)offset, SEEK_SET) != 0) {
                 fclose(f);
                 return -1;
         }
         for (i = 0; i < TSFS_BLOCK_WORDS; ++i) {
                 if (read_u32(f, &hi) != 0 || read_u32(f, &lo) != 0 ||
-                    (hi & ~0777777UL) != 0 || (lo & ~0777777UL) != 0) {
+                    (hi & ~0777777ULL) != 0 || (lo & ~0777777ULL) != 0) {
                         fclose(f);
                         return -1;
                 }
@@ -111,8 +112,8 @@ tsfs_write_image(const char *path, const uint64_t *words, size_t word_count)
                 return -1;
         for (i = 0; i < word_count; ++i) {
                 word = words[i] & TSFS_WORD_MASK;
-                if (write_u32(f, (unsigned long)((word >> 18) & TSFS_HALF_MASK)) != 0 ||
-                    write_u32(f, (unsigned long)(word & TSFS_HALF_MASK)) != 0) {
+                if (write_u32(f, (p10_ulong)((word >> 18) & TSFS_HALF_MASK)) != 0 ||
+                    write_u32(f, (p10_ulong)(word & TSFS_HALF_MASK)) != 0) {
                         fclose(f);
                         return -1;
                 }

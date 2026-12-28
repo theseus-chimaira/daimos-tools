@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809LL
 #include "d6maint.h"
 
 #include <errno.h>
@@ -8,6 +8,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 static uint64_t get64le(const unsigned char p[8])
 {
@@ -116,7 +117,7 @@ int d6m_read_phys(const struct d6m_set *set, unsigned member,
             sector >= set->member[member].sectors)
                 return -1;
         fp = set->member[member].fp;
-        if (fseek(fp, (long)sector * D6M_BLOCK_WORDS * 8L, SEEK_SET) != 0)
+        if (fseek(fp, (p10_long)sector * D6M_BLOCK_WORDS * 8LL, SEEK_SET) != 0)
                 return -1;
         for (i = 0; i < D6M_BLOCK_WORDS; ++i) {
                 if (fread(raw, 1, 8, fp) != 8)
@@ -137,7 +138,7 @@ int d6m_write_phys(struct d6m_set *set, unsigned member,
             member >= set->members || sector >= set->member[member].sectors)
                 return -1;
         fp = set->member[member].fp;
-        if (fseek(fp, (long)sector * D6M_BLOCK_WORDS * 8L, SEEK_SET) != 0)
+        if (fseek(fp, (p10_long)sector * D6M_BLOCK_WORDS * 8LL, SEEK_SET) != 0)
                 return -1;
         for (i = 0; i < D6M_BLOCK_WORDS; ++i) {
                 put64le(raw, block[i]);
@@ -296,16 +297,16 @@ static int scan_member(struct d6m_set *set, unsigned mi, char *err, size_t errle
 {
         struct d6m_member *m;
         uint64_t block[D6M_BLOCK_WORDS];
-        long bytes;
+        p10_long bytes;
         unsigned s;
 
         m = &set->member[mi];
-        if (fseek(m->fp, 0L, SEEK_END) != 0 || (bytes = ftell(m->fp)) < 0 ||
-            bytes % (long)(D6M_BLOCK_WORDS * 8U) != 0) {
+        if (fseek(m->fp, 0LL, SEEK_END) != 0 || (bytes = ftell(m->fp)) < 0 ||
+            bytes % (p10_long)(D6M_BLOCK_WORDS * 8U) != 0) {
                 seterr(err, errlen, "invalid disk member length");
                 return -1;
         }
-        m->sectors = (unsigned)(bytes / (long)(D6M_BLOCK_WORDS * 8U));
+        m->sectors = (unsigned)(bytes / (p10_long)(D6M_BLOCK_WORDS * 8U));
         rewind(m->fp);
         for (s = 0; s < D6M_SCAN_LIMIT && s < m->sectors; ++s) {
                 if (d6m_read_phys(set, mi, s, block) != 0) {

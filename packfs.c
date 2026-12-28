@@ -6,9 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 struct image {
-        long spool_off;
+        p10_long spool_off;
         unsigned blocks;
         unsigned old_extents;
         unsigned new_extents;
@@ -260,7 +261,7 @@ int main(int argc, char **argv)
 
         for (a = 1; a < argc; ++a) {
                 if (strcmp(argv[a], "-n") == 0 && a + 1 < argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
                 else if (strcmp(argv[a], "--output") == 0 && a + 1 < argc)
@@ -268,9 +269,9 @@ int main(int argc, char **argv)
                 else if (strcmp(argv[a], "--in-place") == 0)
                         in_place = 1;
                 else if (strcmp(argv[a], "--reserve-low") == 0 && a + 1 < argc)
-                        reserve_low = (unsigned)strtoul(argv[++a], NULL, 0);
+                        reserve_low = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "--limit-total") == 0 && a + 1 < argc)
-                        limit_total = (unsigned)strtoul(argv[++a], NULL, 0);
+                        limit_total = (unsigned)strtoull(argv[++a], NULL, 0);
                 else
                         usage();
         }
@@ -286,7 +287,7 @@ int main(int argc, char **argv)
         if (tmpdir == NULL || *tmpdir == '\0')
                 die("TMPDIR must be set for disk-backed compaction staging");
         if (snprintf(spool_path, sizeof(spool_path),
-            "%s/packfs-data-v2-%ld.bin", tmpdir, (long)getpid()) >=
+            "%s/packfs-data-v2-%lld.bin", tmpdir, (p10_long)getpid()) >=
             (int)sizeof(spool_path))
                 die("TMPDIR path too long");
         spool = fopen(spool_path, "w+b");

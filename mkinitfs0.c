@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define INITFS0_MAGIC       0051646060ULL
 #define INITFS0_VERSION     1ULL
@@ -189,7 +190,7 @@ static void parse_entry_spec(const char *spec, struct entry *e)
 	char *f[4];
 	int n = 0;
 	char *p;
-	unsigned long m;
+	p10_ulong m;
 	char *endp;
 	const char *enc;
 
@@ -219,7 +220,7 @@ static void parse_entry_spec(const char *spec, struct entry *e)
 	else if (strcmp(enc, "dxr")    == 0) e->encoding = ENC_DXR;
 	else die("entry '%s' has unsupported encoding '%s'", f[0], enc);
 
-	m = strtoul(f[2], &endp, 8);
+	m = strtoull(f[2], &endp, 8);
 	if (*endp != '\0' || endp == f[2])
 		die("entry '%s' mode '%s' is not octal", f[0], f[2]);
 	e->mode = (int)m;
@@ -325,7 +326,7 @@ static unsigned int *load_binary_nonets(const char *path, int *nout)
 	FILE *f;
 	unsigned char *buf;
 	unsigned int *out;
-	long sz;
+	p10_long sz;
 	int i;
 
 	f = fopen(path, "rb");
@@ -335,7 +336,7 @@ static unsigned int *load_binary_nonets(const char *path, int *nout)
 	}
 	rewind(f);
 	buf = (unsigned char *)xmalloc((size_t)(sz ? sz : 1));
-	if (sz > 0 && (long)fread(buf, 1, (size_t)sz, f) != sz) {
+	if (sz > 0 && (p10_long)fread(buf, 1, (size_t)sz, f) != sz) {
 		perror(path); exit(1);
 	}
 	fclose(f);
@@ -404,7 +405,7 @@ static unsigned int *load_dxr_nonets(const char *path, int *nout)
 {
 	FILE *f;
 	unsigned char *buf;
-	long sz;
+	p10_long sz;
 	int i, nwords;
 	word_t *words;
 	unsigned int *out;
@@ -430,20 +431,20 @@ static unsigned int *load_dxr_nonets(const char *path, int *nout)
 	words = (word_t *)xmalloc((size_t)nwords * sizeof(word_t));
 	for (i = 0; i < nwords; i++) {
 		unsigned char *p = buf + i * 8;
-		unsigned long lo =  (unsigned long)p[0]
-		                 | ((unsigned long)p[1] <<  8)
-		                 | ((unsigned long)p[2] << 16)
-		                 | ((unsigned long)p[3] << 24);
-		unsigned long hi =  (unsigned long)p[4]
-		                 | ((unsigned long)p[5] <<  8)
-		                 | ((unsigned long)p[6] << 16)
-		                 | ((unsigned long)p[7] << 24);
-		if (hi & ~0xFUL)
+		p10_ulong lo =  (p10_ulong)p[0]
+		                 | ((p10_ulong)p[1] <<  8)
+		                 | ((p10_ulong)p[2] << 16)
+		                 | ((p10_ulong)p[3] << 24);
+		p10_ulong hi =  (p10_ulong)p[4]
+		                 | ((p10_ulong)p[5] <<  8)
+		                 | ((p10_ulong)p[6] << 16)
+		                 | ((p10_ulong)p[7] << 24);
+		if (hi & ~0xFULL)
 			die("%s: DXR word at byte %d has bits outside 36 bits",
 			    path, i * 8);
 		{
-			word_t rh = lo & 0777777UL;
-			word_t lh = ((lo >> 18) | (hi << 14)) & 0777777UL;
+			word_t rh = lo & 0777777ULL;
+			word_t lh = ((lo >> 18) | (hi << 14)) & 0777777ULL;
 			words[i] = (lh << 18) | rh;
 		}
 	}

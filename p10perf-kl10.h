@@ -7,6 +7,7 @@
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 static int kl_active, kl_invalid;
 static uint64_t kl_cases[54], kl_unknown[512], kl_total;
@@ -57,8 +58,8 @@ static void p10kl_perf_record(w10_t instr, vaddr_t ea, unsigned pc,
         return;
     op = iw_op(instr);
     if (restricted || cpu.mr_paging || cpu.mr_usrmode ||
-        PC_30 > 0777777UL || pc > 0777777UL ||
-        va_30(ea) > 0777777UL || va_isglobal(ea) ||
+        PC_30 > 0777777ULL || pc > 0777777ULL ||
+        va_30(ea) > 0777777ULL || va_isglobal(ea) ||
         op < 0100 || op == 0256 || op >= 0700)
         kl_invalid = 1;
     c = pc >= 020 && !iw_i(instr) && !iw_x(instr) && !restricted ?
@@ -70,7 +71,7 @@ static void p10kl_perf_record(w10_t instr, vaddr_t ea, unsigned pc,
         ++kl_unknown[op];
 }
 
-void p10kl_perf_finish(const char *reason, unsigned long steps)
+void p10kl_perf_finish(const char *reason, p10_ulong steps)
 {
     unsigned i;
     if (!kl_active)

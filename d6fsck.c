@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809LL
 
 /* d6fsck.c - read-only structural checker for D6FS V2 disksets. */
 
@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 #define WORD_MASK               0777777777777ULL
 #define HALF_MASK               0777777U
@@ -84,7 +85,7 @@ static void test_fault_after_durable_write(void)
         if (test_fault_write == 0U) {
                 s = getenv("D6FSCK_TEST_ABORT_WRITE");
                 if (s != NULL && *s != '\0')
-                        test_fault_write = (unsigned)strtoul(s, NULL, 0);
+                        test_fault_write = (unsigned)strtoull(s, NULL, 0);
                 if (test_fault_write == 0U)
                         test_fault_write = ~0U;
         }
@@ -159,7 +160,7 @@ static int read_phys(struct member *m, unsigned sector,
         unsigned char raw[8];
         unsigned i;
 
-        if (fseek(m->fp, (long)sector * BLOCK_WORDS * 8L, SEEK_SET) != 0)
+        if (fseek(m->fp, (p10_long)sector * BLOCK_WORDS * 8LL, SEEK_SET) != 0)
                 return -1;
         for (i = 0; i < BLOCK_WORDS; ++i) {
                 if (fread(raw, 1, 8, m->fp) != 8)
@@ -271,7 +272,7 @@ static int write_phys(struct member *m, unsigned sector,
         unsigned char raw[8];
         unsigned i;
 
-        if (!repair_mode || fseek(m->fp, (long)sector * BLOCK_WORDS * 8L,
+        if (!repair_mode || fseek(m->fp, (p10_long)sector * BLOCK_WORDS * 8LL,
             SEEK_SET) != 0)
                 return -1;
         for (i = 0; i < BLOCK_WORDS; ++i) {
@@ -312,15 +313,15 @@ static void problem(const char *what, unsigned a, unsigned b)
 static void scan_member(struct member *m)
 {
         uint64_t block[BLOCK_WORDS];
-        long bytes;
+        p10_long bytes;
         unsigned s;
 
-        if (fseek(m->fp, 0L, SEEK_END) != 0)
+        if (fseek(m->fp, 0LL, SEEK_END) != 0)
                 die("invalid disk member length");
         bytes = ftell(m->fp);
-        if (bytes < 0 || bytes % (long)(BLOCK_WORDS * 8U) != 0)
+        if (bytes < 0 || bytes % (p10_long)(BLOCK_WORDS * 8U) != 0)
                 die("invalid disk member length");
-        m->sectors = (unsigned)(bytes / (long)(BLOCK_WORDS * 8U));
+        m->sectors = (unsigned)(bytes / (p10_long)(BLOCK_WORDS * 8U));
         rewind(m->fp);
         for (s = 0; s < SCAN_LIMIT; ++s) {
                 if (read_phys(m, s, block) != 0)
@@ -1269,7 +1270,7 @@ int main(int argc, char **argv)
                 if (strcmp(argv[a], "-r") == 0)
                         requested_repair = 1;
                 else if (strcmp(argv[a], "-n") == 0 && a + 1 < argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
                 else

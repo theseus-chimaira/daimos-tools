@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 199309L
+#define _POSIX_C_SOURCE 199309LL
 
 /*
  * p10run.c - minimal PDP-6/PDP-10 bare-metal semantic test runner.
@@ -20,17 +20,18 @@
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 #define P10RUN_VERSION "p10run-backend-v6_20261204"
 #define PATHSZ 4096
 #define MAX_NAME 80
-#define MASK18 0777777UL
+#define MASK18 0777777ULL
 
 /* A PDP-10 word is 36 bits, so unsigned long is insufficient on ILP32 hosts.
  * Keep the representation C89-compatible by storing two 18-bit halves. */
 struct p10_word {
-    unsigned long high;
-    unsigned long low;
+    p10_ulong high;
+    p10_ulong low;
 };
 
 struct string_list {
@@ -52,7 +53,7 @@ struct expect_list {
 
 struct label {
     char name[MAX_NAME];
-    unsigned long value;
+    p10_ulong value;
 };
 
 struct label_list {
@@ -190,12 +191,12 @@ static void stem_name(char *out, const char *p)
     out[n] = 0;
 }
 
-static unsigned long parse_octal(const char *s)
+static p10_ulong parse_octal(const char *s)
 {
     char *end;
-    unsigned long v;
+    p10_ulong v;
     errno = 0;
-    v = strtoul(s, &end, 8);
+    v = strtoull(s, &end, 8);
     if (errno != 0 || *s == 0 || *end != 0)
         die("invalid octal value");
     return v;
@@ -207,16 +208,16 @@ static int parse_p10_word(const char *s, struct p10_word *word)
     const unsigned char *p;
     if (*s == 0)
         return 0;
-    value.high = 0UL;
-    value.low = 0UL;
+    value.high = 0ULL;
+    value.low = 0ULL;
     p = (const unsigned char *)s;
     while (*p != 0) {
-        unsigned long digit;
+        p10_ulong digit;
         if (*p < (unsigned char)'0' || *p > (unsigned char)'7')
             return 0;
-        if ((value.high & 0700000UL) != 0UL)
+        if ((value.high & 0700000ULL) != 0ULL)
             return 0;
-        digit = (unsigned long)(*p - (unsigned char)'0');
+        digit = (p10_ulong)(*p - (unsigned char)'0');
         value.high = ((value.high << 3) | (value.low >> 15)) & MASK18;
         value.low = ((value.low << 3) | digit) & MASK18;
         p++;
@@ -586,7 +587,7 @@ static int run_wait_logs(char *const argv[], const char *cwd, const char *log,
             }
         }
         poll_delay.tv_sec = 0;
-        poll_delay.tv_nsec = 10000000L;
+        poll_delay.tv_nsec = 10000000LL;
         (void)nanosleep(&poll_delay, NULL);
     }
     if (WIFEXITED(status))
@@ -771,7 +772,7 @@ static void find_raw72_libc(char *out, const char *libgcc)
 
 static void link_objects(const char *dlink, const char *work, const char *name,
                          char **objects, int nobj, const char *libc,
-                         const char *libgcc, unsigned long base, int raw72,
+                         const char *libgcc, p10_ulong base, int raw72,
                          char *dxr, char *map)
 {
     char **av;
@@ -787,7 +788,7 @@ static void link_objects(const char *dlink, const char *work, const char *name,
         cat_text(leaf, sizeof(leaf), ".map");
         make_path2(map, PATHSZ, work, leaf);
     }
-    if (snprintf(bopt, sizeof(bopt), "%lo", base) >= (int)sizeof(bopt))
+    if (snprintf(bopt, sizeof(bopt), "%llo", base) >= (int)sizeof(bopt))
         die("link base address too long");
     av = (char **)malloc((size_t)(nobj + 11) * sizeof(av[0]));
     if (av == NULL)
@@ -814,18 +815,18 @@ static void link_objects(const char *dlink, const char *work, const char *name,
     free(av);
 }
 
-static void read_map(const char *path, unsigned long base, struct label_list *l)
+static void read_map(const char *path, p10_ulong base, struct label_list *l)
 {
     FILE *f;
     char line[256];
     char name[MAX_NAME];
-    unsigned long v;
+    p10_ulong v;
     l->n = 0;
     f = fopen(path, "r");
     if (f == NULL)
         die_path("cannot read linker map", path);
     while (fgets(line, sizeof(line), f) != NULL) {
-        if (sscanf(line, "%79s %lo", name, &v) != 2)
+        if (sscanf(line, "%79s %llo", name, &v) != 2)
             continue;
         if (l->n == l->cap) {
             l->cap = grow_capacity(l->cap);
@@ -840,7 +841,7 @@ static void read_map(const char *path, unsigned long base, struct label_list *l)
 }
 
 static int find_label(const struct label_list *l, const char *name,
-                      unsigned long *v)
+                      p10_ulong *v)
 {
     int i;
     for (i = 0; i < l->n; i++) {
@@ -852,30 +853,30 @@ static int find_label(const struct label_list *l, const char *name,
     return 0;
 }
 
-static unsigned long dxr_entry(const char *path, unsigned long base)
+static p10_ulong dxr_entry(const char *path, p10_ulong base)
 {
     FILE *f;
     unsigned char b[8];
-    unsigned long rh;
+    p10_ulong rh;
     f = fopen(path, "rb");
     if (f == NULL || fread(b, 1U, 8U, f) != 8U)
         die("cannot read DXR header");
     fclose(f);
-    rh = (unsigned long)b[0] |
-         ((unsigned long)b[1] << 8) |
-         (((unsigned long)b[2] & 03UL) << 16);
+    rh = (p10_ulong)b[0] |
+         ((p10_ulong)b[1] << 8) |
+         (((p10_ulong)b[2] & 03ULL) << 16);
     rh &= MASK18;
     return base + rh;
 }
 
 static void convert_dxr(const char *conv, const char *dxr, const char *out,
-                        const char *kind, unsigned long base)
+                        const char *kind, p10_ulong base)
 {
     char bopt[32];
     char mode[20];
     char *av[8];
     int ac;
-    if (snprintf(bopt, sizeof(bopt), "%lo", base) >= (int)sizeof(bopt))
+    if (snprintf(bopt, sizeof(bopt), "%llo", base) >= (int)sizeof(bopt))
         die("DXR base address too long");
     copy_text(mode, sizeof(mode), "--");
     cat_text(mode, sizeof(mode), kind);
@@ -894,20 +895,20 @@ static void convert_dxr(const char *conv, const char *dxr, const char *out,
 }
 
 static void copy_labels(const char *map, const char *labels,
-                        unsigned long base)
+                        p10_ulong base)
 {
     FILE *in;
     FILE *out;
     char line[256];
     char name[MAX_NAME];
-    unsigned long v;
+    p10_ulong v;
     in = fopen(map, "r");
     out = fopen(labels, "w");
     if (in == NULL || out == NULL)
         die("cannot write labels");
     while (fgets(line, sizeof(line), in) != NULL) {
-        if (sscanf(line, "%79s %lo", name, &v) == 2)
-            fprintf(out, "%-32s %06lo\n", name, base + v);
+        if (sscanf(line, "%79s %llo", name, &v) == 2)
+            fprintf(out, "%-32s %06llo\n", name, base + v);
     }
     fclose(in);
     fclose(out);
@@ -938,7 +939,7 @@ static void add_default_ini(FILE *f, const char *work, const char *tools,
 }
 
 static void write_run_script(const struct options *o, const char *path,
-                             const char *image, unsigned long entry,
+                             const char *image, p10_ulong entry,
                              const struct label_list *labels,
                              const char *work, const char *tools,
                              const char *prefix)
@@ -948,7 +949,7 @@ static void write_run_script(const struct options *o, const char *path,
     f = fopen(path, "w");
     if (f == NULL)
         die_path("cannot write SIMH script", path);
-    fprintf(f, "echo __P10RUN_START__ machine=%s mode=%s entry=%lo\n",
+    fprintf(f, "echo __P10RUN_START__ machine=%s mode=%s entry=%llo\n",
             o->machine, o->mode, entry);
     if (!o->no_default_ini)
         add_default_ini(f, work, tools, prefix, o->machine);
@@ -962,25 +963,25 @@ static void write_run_script(const struct options *o, const char *path,
         fprintf(f, "do %s\n", image);
     fprintf(f, "echo __P10RUN_LOW_CORE_BREAK__ 20\nbreak 20\n");
     if (strcmp(o->exec_mode, "step") == 0) {
-        fprintf(f, "echo __P10RUN_RUN__ STEP %s PC=%lo\n", o->step_limit, entry);
-        fprintf(f, "deposit %s %lo\nexamine %s\nstep %s\n",
+        fprintf(f, "echo __P10RUN_RUN__ STEP %s PC=%llo\n", o->step_limit, entry);
+        fprintf(f, "deposit %s %llo\nexamine %s\nstep %s\n",
                 o->pc_reg, entry, o->pc_reg, o->step_limit);
     } else {
-        fprintf(f, "echo __P10RUN_RUN__ GO %lo\ngo %lo\n", entry, entry);
+        fprintf(f, "echo __P10RUN_RUN__ GO %llo\ngo %llo\n", entry, entry);
     }
     fprintf(f, "echo __P10RUN_AFTER_RUN__\nexamine %s\n", o->pc_reg);
     for (i = 0; i < o->expects.n; i++) {
-        unsigned long addr;
+        p10_ulong addr;
         if (!find_label(labels, o->expects.v[i].name, &addr))
             die_path("expected label not found", o->expects.v[i].name);
-        fprintf(f, "echo __P10RUN_EXPECT__ %s %lo %06lo%06lo\nexamine %lo\n",
+        fprintf(f, "echo __P10RUN_EXPECT__ %s %llo %06llo%06llo\nexamine %llo\n",
                 o->expects.v[i].name, addr, o->expects.v[i].value.high,
                 o->expects.v[i].value.low, addr);
     }
     for (i = 0; i < o->examine.n; i++) {
-        unsigned long addr;
+        p10_ulong addr;
         if (find_label(labels, o->examine.v[i], &addr))
-            fprintf(f, "echo __P10RUN_EXAMINE__ %s %lo\nexamine %lo\n",
+            fprintf(f, "echo __P10RUN_EXAMINE__ %s %llo\nexamine %llo\n",
                     o->examine.v[i], addr, addr);
         else
             fprintf(f, "echo __P10RUN_EXAMINE__ %s\nexamine %s\n",
@@ -994,17 +995,17 @@ static void write_run_script(const struct options *o, const char *path,
 static char *read_file(const char *path)
 {
     FILE *f;
-    long n;
+    p10_long n;
     char *p;
     f = fopen(path, "rb");
     if (f == NULL)
         return NULL;
-    if (fseek(f, 0L, SEEK_END) != 0) { fclose(f); return NULL; }
+    if (fseek(f, 0LL, SEEK_END) != 0) { fclose(f); return NULL; }
     n = ftell(f);
-    if (n < 0L || fseek(f, 0L, SEEK_SET) != 0) { fclose(f); return NULL; }
+    if (n < 0LL || fseek(f, 0LL, SEEK_SET) != 0) { fclose(f); return NULL; }
     p = (char *)malloc((size_t)n + 1U);
     if (p == NULL) { fclose(f); return NULL; }
-    if (n != 0L && fread(p, 1U, (size_t)n, f) != (size_t)n) {
+    if (n != 0LL && fread(p, 1U, (size_t)n, f) != (size_t)n) {
         free(p); fclose(f); return NULL;
     }
     p[n] = 0;
@@ -1058,7 +1059,7 @@ static int parse_examine_after(const char *text, const char *marker,
         n = end == NULL ? strlen(p) : (size_t)(end - p);
         if (n >= sizeof(line)) n = sizeof(line) - 1U;
         memcpy(line, p, n); line[n] = 0;
-        last.high = 0UL; last.low = 0UL; have = 0;
+        last.high = 0ULL; last.low = 0ULL; have = 0;
         cursor = line;
         while (*cursor != '\0') {
             struct p10_word value;
@@ -1111,7 +1112,7 @@ static int evaluate(const struct options *o, const char *text)
         } else if (got.high != o->expects.v[i].value.high ||
                    got.low != o->expects.v[i].value.low) {
             fprintf(stderr,
-                    "FAIL: %s: got %06lo%06lo expected %06lo%06lo\n",
+                    "FAIL: %s: got %06llo%06llo expected %06llo%06llo\n",
                     o->expects.v[i].name, got.high, got.low,
                     o->expects.v[i].value.high, o->expects.v[i].value.low);
             failures++;
@@ -1125,11 +1126,11 @@ static int evaluate(const struct options *o, const char *text)
  * already been linked at its final address. Backends must report a real
  * stop reason and exactly one word per requested address.
  */
-static unsigned long batch_address(const struct options *o,
+static p10_ulong batch_address(const struct options *o,
                                    const struct label_list *labels, int i)
 {
     const char *name;
-    unsigned long addr;
+    p10_ulong addr;
     name = i < o->expects.n ? o->expects.v[i].name :
            o->examine.v[i - o->expects.n];
     if (!find_label(labels, name, &addr)) {
@@ -1144,22 +1145,22 @@ static unsigned long batch_address(const struct options *o,
 }
 
 static void write_batch_request(const struct options *o, const char *path,
-                                const char *image, unsigned long base,
-                                unsigned long entry,
+                                const char *image, p10_ulong base,
+                                p10_ulong entry,
                                 const struct label_list *labels)
 {
     FILE *f;
     int i;
-    if (strpbrk(image, "\r\n") != NULL || base < 16UL ||
+    if (strpbrk(image, "\r\n") != NULL || base < 16ULL ||
         base > MASK18 || entry > MASK18)
         die("invalid batch image address or path");
     f = fopen(path, "w");
     if (f == NULL)
         die_path("cannot write batch request", path);
-    fprintf(f, "P10RUN_BATCH_V1\n%s\n%lo\n%lo\n%s\n",
+    fprintf(f, "P10RUN_BATCH_V1\n%s\n%llo\n%llo\n%s\n",
             image, base, entry, o->step_limit);
     for (i = 0; i < o->expects.n + o->examine.n; ++i)
-        fprintf(f, "%lo\n", batch_address(o, labels, i));
+        fprintf(f, "%llo\n", batch_address(o, labels, i));
     if (fclose(f) != 0)
         die("cannot close batch request");
 }
@@ -1172,26 +1173,26 @@ static int evaluate_batch(const struct options *o,
 {
     FILE *f;
     char line[256], reason[32], pc[16], addr[16], value[32];
-    unsigned long cycles, budget, address;
+    p10_ulong cycles, budget, address;
     int i, index, n, failures;
     struct p10_word got;
     char *end;
     failures = 0;
     errno = 0;
-    budget = strtoul(o->step_limit, &end, 10);
-    if (errno != 0 || *end != 0 || budget == 0UL)
+    budget = strtoull(o->step_limit, &end, 10);
+    if (errno != 0 || *end != 0 || budget == 0ULL)
         die("invalid batch step limit");
     f = fopen(path, "r");
     if (f == NULL)
         goto malformed;
     n = 0;
     if (fgets(line, sizeof(line), f) == NULL ||
-        sscanf(line, "P10RUN_STOP_V1 %31s %15s %lu%n",
+        sscanf(line, "P10RUN_STOP_V1 %31s %15s %llu%n",
                reason, pc, &cycles, &n) != 3 ||
         strcmp(line + n, "\n") != 0 || strlen(pc) != 6U ||
         pc[strspn(pc, "01234567")] != 0 || cycles > budget)
         goto malformed;
-    if (strcmp(reason, "HALT") == 0 && cycles != 0UL) {
+    if (strcmp(reason, "HALT") == 0 && cycles != 0ULL) {
         *termination = "HALT";
         *rc = 0;
     } else if (strcmp(reason, "LOW_CORE") == 0 &&
@@ -1201,10 +1202,10 @@ static int evaluate_batch(const struct options *o,
     } else if (strcmp(reason, "STEP_LIMIT") == 0 && cycles == budget) {
         *termination = "STEP_LIMIT";
         *rc = 124;
-    } else if (strcmp(reason, "UNIMPLEMENTED") == 0 && cycles != 0UL) {
+    } else if (strcmp(reason, "UNIMPLEMENTED") == 0 && cycles != 0ULL) {
         *termination = "UNIMPLEMENTED";
         *rc = 1;
-    } else if (strcmp(reason, "ERROR") == 0 && cycles != 0UL) {
+    } else if (strcmp(reason, "ERROR") == 0 && cycles != 0ULL) {
         *termination = "ERROR";
         *rc = 1;
     } else {
@@ -1225,7 +1226,7 @@ static int evaluate_batch(const struct options *o,
         if (i < o->expects.n &&
             (got.high != o->expects.v[i].value.high ||
              got.low != o->expects.v[i].value.low)) {
-            fprintf(stderr, "FAIL: %s: got %06lo%06lo expected %06lo%06lo\n",
+            fprintf(stderr, "FAIL: %s: got %06llo%06llo expected %06llo%06llo\n",
                     o->expects.v[i].name, got.high, got.low,
                     o->expects.v[i].value.high, o->expects.v[i].value.low);
             ++failures;
@@ -1251,7 +1252,7 @@ malformed:
 static void write_report(const char *path, const struct options *o,
                          const char *simh, const char *gcc, const char *as,
                          const char *dlink, const char *libgcc, const char *libc,
-                         unsigned long start, unsigned long entry,
+                         p10_ulong start, p10_ulong entry,
                          int simh_rc, int failures, const char *output,
                          const char *termination, const char *errlog)
 {
@@ -1262,7 +1263,7 @@ static void write_report(const char *path, const struct options *o,
     fprintf(f, "========== p10run report ==========\n");
     fprintf(f, "version=%s\n", P10RUN_VERSION);
     fprintf(f, "machine=%s\nmode=%s\nexec_mode=%s\n", o->machine, o->mode, o->exec_mode);
-    fprintf(f, "start=%lo\nentry=%lo\ntimeout=%d\n", start, entry, o->timeout);
+    fprintf(f, "start=%llo\nentry=%llo\ntimeout=%d\n", start, entry, o->timeout);
     fprintf(f, "gcc=%s\nassembler=%s\ndlink=%s\nlibgcc=%s\n",
             gcc, as, dlink, libgcc);
     fprintf(f, "integer_abi=%d\nlibc=%s\n", raw72_abi(o) ? 72 : 71, libc);
@@ -1323,8 +1324,8 @@ int main(int argc, char **argv)
     char dxr[PATHSZ], map[PATHSZ], image[PATHSZ], runini[PATHSZ], log[PATHSZ];
     char labels_path[PATHSZ], report[PATHSZ], errlog[PATHSZ];
     char local[PATHSZ], envsimh[PATHSZ];
-    unsigned long start;
-    unsigned long entry;
+    p10_ulong start;
+    p10_ulong entry;
     int i;
     int simh_rc;
     int failures;
@@ -1413,10 +1414,10 @@ int main(int argc, char **argv)
      */
     link_objects(dlink, work, name, objects, o.sources.n, libc, libgcc,
                  start, raw72_abi(&o), dxr, map);
-    read_map(map, 0UL, &labels);
+    read_map(map, 0ULL, &labels);
     entry = dxr_entry(dxr, start);
     { char leaf[MAX_NAME + 20]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".labels"); make_path2(labels_path, sizeof(labels_path), work, leaf); }
-    copy_labels(map, labels_path, 0UL);
+    copy_labels(map, labels_path, 0ULL);
     if (!batch && strcmp(o.mode, "rim") == 0) {
         { char leaf[MAX_NAME + 8]; copy_text(leaf, sizeof(leaf), name); cat_text(leaf, sizeof(leaf), ".rim"); make_path2(image, sizeof(image), work, leaf); }
         convert_dxr(conv, dxr, image, "rim", start);

@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 struct member_info {
         uint64_t id_hi;
@@ -529,9 +530,9 @@ main(int argc, char **argv)
                         free(file_words);
                 }
         }
-        printf("TSFS OK members=%u generation=%lo files=%lo extents=%lo\n",
-            info[0].count, (unsigned long)info[0].generation,
-            (unsigned long)tdir[TSFS_TDIR_FILE_COUNT_WORD],
-            (unsigned long)tdir[TSFS_TDIR_EXTENT_COUNT_WORD]);
+        printf("TSFS OK members=%u generation=%llo files=%llo extents=%llo\n",
+            info[0].count, (p10_ulong)info[0].generation,
+            (p10_ulong)tdir[TSFS_TDIR_FILE_COUNT_WORD],
+            (p10_ulong)tdir[TSFS_TDIR_EXTENT_COUNT_WORD]);
         return 0;
 }

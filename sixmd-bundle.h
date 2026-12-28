@@ -13,13 +13,13 @@
 #define SCB_ENTRY_WORDS 5U
 #define SCB_COUNT_MASK 037777U
 #define SCB_FILE_MAX 0777777UL
-#define SCB_HEADER(n) ((SCB_MAGIC << 18) | \
-    ((unsigned long)SCB_VERSION << 14) | (n))
+#define SCB_HEADER(n) (((sixmd_word)SCB_MAGIC << 18) | \
+    ((sixmd_word)SCB_VERSION << 14) | (n))
 
 /* Caller owns the descriptor and file descriptor. Supply a four-word,
  * zero-padded key; return descriptor word count, or zero on miss/error.
  * Only the selected entry is interpreted; malformed data cannot enlarge
  * the caller's SCD_MAX_WORDS buffer. Caller closes fd on all paths. */
-unsigned int sixmd_bundle_find(int fd, const unsigned long *key,
-    unsigned long *words);
+unsigned int sixmd_bundle_find(int fd, const sixmd_word *key,
+    sixmd_word *words);
 #endif

@@ -59,70 +59,70 @@ native-manual-check:
 	    "${SIXMD_CHECK}" "${NATIVE_MANUAL_DIR}/$$name.SIXMD" "$$name"; \
 	done
 
-ovlpack: ovlpack.c ovlpack-core.c ovlhash.c ovlpack-core.h ovlhash.h dobj.c dobj.h
+ovlpack: ovlpack.c ovlpack-core.c ovlhash.c ovlpack-core.h ovlhash.h dobj.c dobj.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ ovlpack.c ovlpack-core.c ovlhash.c dobj.c
 
-d6lz: d6lz.c
+d6lz: d6lz.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ d6lz.c
 
-d6block: d6block.c d6block-codec.c d6block-codec.h
+d6block: d6block.c d6block-codec.c d6block-codec.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ d6block.c d6block-codec.c
 
-mkdsk: mkdsk.c
+mkdsk: mkdsk.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mkdsk.c
 
-mkd6fs: mkd6fs.c d6maint.c d6maint.h
+mkd6fs: mkd6fs.c d6maint.c d6maint.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mkd6fs.c d6maint.c
 
-d6fsck: d6fsck.c
+d6fsck: d6fsck.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ d6fsck.c
 
-packfs: packfs.c d6maint.c d6maint.h
+packfs: packfs.c d6maint.c d6maint.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ packfs.c d6maint.c
 
-d6bad: d6bad.c d6maint.c d6maint.h
+d6bad: d6bad.c d6maint.c d6maint.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ d6bad.c d6maint.c
 
-logstore: logstore.c d6maint.c d6maint.h
+logstore: logstore.c d6maint.c d6maint.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ logstore.c d6maint.c
 
-d6swap: d6swap.c d6maint.c d6maint.h
+d6swap: d6swap.c d6maint.c d6maint.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ d6swap.c d6maint.c
 
-mkdt: mkdt.c
+mkdt: mkdt.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mkdt.c
 
 dta2dtr: dta2dtr.c
 	${CC} ${HOST_CFLAGS} -o $@ dta2dtr.c
 
-mktsfs: mktsfs.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h
+mktsfs: mktsfs.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mktsfs.c tsfs-format.c d6block-codec.c
 
-tsfscheck: tsfscheck.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h
+tsfscheck: tsfscheck.c tsfs-format.c tsfs-format.h d6block-codec.c d6block-codec.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ tsfscheck.c tsfs-format.c d6block-codec.c
 
-mkstream: mkstream.c
+mkstream: mkstream.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mkstream.c
 
-mktap: mktap.c
+mktap: mktap.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mktap.c
 
 words2pt: words2pt.c
 	${CC} ${HOST_CFLAGS} -o $@ words2pt.c
 
-dlink: dlink.c dobj.c dobj.h p10stack-policy.inc dlink-strip.inc
+dlink: dlink.c dobj.c dobj.h p10stack-policy.inc dlink-strip.inc p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ dlink.c dobj.c
 
-darc: darc.c dobj.c dobj.h
+darc: darc.c dobj.c dobj.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ darc.c dobj.c
 
-p10run: p10run.c
+p10run: p10run.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ p10run.c
 
-p10job: p10job.c
+p10job: p10job.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ p10job.c
 
-pdp10-objdump: pdp10-objdump.c dobj.c dobj.h
+pdp10-objdump: pdp10-objdump.c dobj.c dobj.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ pdp10-objdump.c dobj.c
 
 # Use the canonical DAIMOS object/word I/O interface for OVLPACK.
@@ -146,13 +146,13 @@ ${NATIVE_BUILD_DIR}/ovlhash.s: ovlhash.c ovlhash.h
 ${NATIVE_BUILD_DIR}/%.dobj: ${NATIVE_BUILD_DIR}/%.s
 	${PDP10_DAS} -F -C -O $@ $<
 
-p10fold: p10fold.c dobj.c dobj.h
+p10fold: p10fold.c dobj.c dobj.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ p10fold.c dobj.c
 
-p10objopt: p10objopt.c dobj.c dobj.h
+p10objopt: p10objopt.c dobj.c dobj.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ p10objopt.c dobj.c
 
-mkinitfs0: mkinitfs0.c
+mkinitfs0: mkinitfs0.c p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ mkinitfs0.c
 
 mkbootbanner: mkbootbanner.c
@@ -161,7 +161,7 @@ mkbootbanner: mkbootbanner.c
 img2dpic: img2dpic.c
 	${CC} ${HOST_CFLAGS} ${MAGICKWAND_CFLAGS} ${MAGICKWAND_API} -o $@ img2dpic.c ${MAGICKWAND_LIBS}
 
-sixmd-check: sixmd-check.c sixmd-desc.c sixmd-desc.h sixmd-bundle.h
+sixmd-check: sixmd-check.c sixmd-desc.c sixmd-desc.h sixmd-bundle.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ sixmd-check.c sixmd-desc.c
 
 clean:
@@ -265,7 +265,7 @@ AAP_PDP6_SOURCE ?= ../pdp6
 .PHONY: aap-batch install-aap-batch
 aap-batch: pdp6-aap-batch
 
-pdp6-aap-batch: pdp6-aap-batch.c build-pdp6-aap-batch.py p10run-batch.h \
+pdp6-aap-batch: pdp6-aap-batch.c build-pdp6-aap-batch.py p10run-batch.h p10-host.h \
 	${AAP_PDP6_SOURCE}/emu/apr.c ${AAP_PDP6_SOURCE}/emu/mem.c \
 	${AAP_PDP6_SOURCE}/emu/pdp6.h ${AAP_PDP6_SOURCE}/emu/threading.c \
 	${AAP_PDP6_SOURCE}/emu/threading.h ${AAP_PDP6_SOURCE}/tools/pdp6common.c \

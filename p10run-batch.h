@@ -13,10 +13,10 @@
 #include <limits.h>
 
 struct p10batch_ops {
-    int (*deposit)(void *, unsigned long, uint64_t);
-    const char *(*execute)(void *, unsigned long, unsigned long,
-                          unsigned long *, unsigned long *);
-    int (*examine)(void *, unsigned long, uint64_t *);
+    int (*deposit)(void *, unsigned long long, uint64_t);
+    const char *(*execute)(void *, unsigned long long, unsigned long long,
+                          unsigned long long *, unsigned long long *);
+    int (*examine)(void *, unsigned long long, uint64_t *);
 };
 
 static int p10batch_line(FILE *f, char *line, size_t size)
@@ -31,14 +31,14 @@ static int p10batch_line(FILE *f, char *line, size_t size)
     return 1;
 }
 
-static int p10batch_number(const char *s, int radix, unsigned long *out)
+static int p10batch_number(const char *s, int radix, unsigned long long *out)
 {
     char *end;
     const char *digits = radix == 8 ? "01234567" : "0123456789";
     if (!*s || s[strspn(s, digits)])
         return 0;
     errno = 0;
-    *out = strtoul(s, &end, radix);
+    *out = strtoull(s, &end, radix);
     return !errno && !*end;
 }
 
@@ -60,7 +60,7 @@ static int p10batch_run(const char *request, void *ctx,
 {
     FILE *f = NULL, *image = NULL;
     char line[4096];
-    unsigned long base, entry, budget, count, bss, i, pc, cycles, addr;
+    unsigned long long base, entry, budget, count, bss, i, pc, cycles, addr;
     uint64_t h, size, meta, w;
     const char *reason;
     int r, result = 125;
@@ -76,17 +76,17 @@ static int p10batch_run(const char *request, void *ctx,
         !p10batch_number(line, 8, &entry) ||
         p10batch_line(f, line, sizeof(line)) != 1 ||
         !p10batch_number(line, 10, &budget) || !budget ||
-        base < 16 || base > 0777777UL || entry > 0777777UL)
+        base < 16 || base > 0777777ULL || entry > 0777777ULL)
         goto done;
     if (!p10batch_word(image, &h) || !p10batch_word(image, &size) ||
         !p10batch_word(image, &meta))
         goto done;
-    count = (unsigned long)(size >> 18);
-    bss = (unsigned long)(size & 0177777);
+    count = (unsigned long long)(size >> 18);
+    bss = (unsigned long long)(size & 0177777);
     if (h >> 18 != 0447062 || (meta & 0777777) == 0 || (meta & 0777777) > 1024 ||
         meta >> 18 > count || (h & 0777777) >= count ||
         entry != base + (h & 0777777) ||
-        base + count + bss > 01000000UL)
+        base + count + bss > 01000000ULL)
         goto done;
     for (i = 0; i < count; ++i)
         if (!p10batch_word(image, &w) || !ops->deposit(ctx, base + i, w))
@@ -102,14 +102,14 @@ static int p10batch_run(const char *request, void *ctx,
         if (!ops->deposit(ctx, base + count + i, 0))
             goto done;
     reason = ops->execute(ctx, entry, budget, &pc, &cycles);
-    if (!reason || pc > 0777777UL || cycles > budget)
+    if (!reason || pc > 0777777ULL || cycles > budget)
         goto done;
-    printf("P10RUN_STOP_V1 %s %06lo %lu\n", reason, pc, cycles);
+    printf("P10RUN_STOP_V1 %s %06llo %llu\n", reason, pc, cycles);
     for (i = 0; (r = p10batch_line(f, line, sizeof(line))) == 1; ++i) {
-        if (!p10batch_number(line, 8, &addr) || addr > 0777777UL ||
+        if (!p10batch_number(line, 8, &addr) || addr > 0777777ULL ||
             !ops->examine(ctx, addr, &w) || w >= (UINT64_C(1) << 36))
             goto done;
-        printf("P10RUN_WORD_V1 %lu %06lo %012llo\n", i, addr,
+        printf("P10RUN_WORD_V1 %llu %06llo %012llo\n", i, addr,
                (unsigned long long)w);
     }
     if (r < 0 || ferror(f) || fflush(stdout) == EOF)

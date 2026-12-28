@@ -8,6 +8,7 @@
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 static int ks_active, ks_invalid;
 static uint64_t ks_cases[124], ks_unknown[512], ks_total;
@@ -82,7 +83,7 @@ static void p10ks_perf_record(w10_t instr, vaddr_t ea, unsigned pc,
         ++ks_unknown[op];
 }
 
-void p10ks_perf_finish(const char *reason, unsigned long steps)
+void p10ks_perf_finish(const char *reason, p10_ulong steps)
 {
     unsigned i;
     if (!ks_active)

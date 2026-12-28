@@ -4,14 +4,15 @@
 
 static int batch_pulse(Apr *, Pulse *);
 #include "apr-batch-core.c"
+#include "p10-host.h"
 
 FILE *debugfp;
 int dotrace;
 Channel *rtcchan;
-static unsigned long used, limit, pulse_count, blt_words;
+static p10_ulong used, limit, pulse_count, blt_words;
 static const char *stop_reason;
 static int active, program_halt;
-static unsigned long stopped_pc;
+static p10_ulong stopped_pc;
 
 /* Optional bounded-memory accounting of complete outer IT0 intervals.
  * Scheduler delays are logical units, not calibrated physical time.
@@ -36,11 +37,11 @@ static const char *perf_model = P10PERF_MODEL_ID;
 
 /* Only recognize the testkit's MOVEI 17,base-1 / HRLI 17,-size
  * startup. Never invent a stack baseline for arbitrary assembly. */
-static void perf_stack_init(Apr *apr, unsigned long entry)
+static void perf_stack_init(Apr *apr, p10_ulong entry)
 {
     struct perf_profile *q = perf;
     word *first, *second;
-    if (entry >= 0777777UL)
+    if (entry >= 0777777ULL)
         return;
     first = getmemref(&apr->membus, (hword)entry, 1, NULL);
     second = getmemref(&apr->membus, (hword)(entry + 1), 1, NULL);
@@ -219,7 +220,7 @@ static int batch_pulse(Apr *apr, Pulse *p)
      * An 18-bit destination permits at most 2**18 transferred words.
      * Bound both the number of transfers and the pulses between them. */
     if (p == &blt_t6) {
-        if (++blt_words >= 01000000UL) {
+        if (++blt_words >= 01000000ULL) {
             stop_reason = "ERROR";
             fprintf(stderr, "AAP batch: BLT continuation limit reached\n");
             return 0;
@@ -228,7 +229,7 @@ static int batch_pulse(Apr *apr, Pulse *p)
     }
     /* Bound indirect chains and stalled microcode independently of wall
      * time; these are errors, never HALTs. */
-    if (++pulse_count > 1000000UL) {
+    if (++pulse_count > 1000000ULL) {
         stop_reason = "ERROR";
         fprintf(stderr, "AAP batch: internal pulse limit reached\n");
         return 0;
@@ -245,26 +246,26 @@ static int batch_pulse(Apr *apr, Pulse *p)
     return 1;
 }
 
-static int deposit(void *ctx, unsigned long a, uint64_t w)
+static int deposit(void *ctx, p10_ulong a, uint64_t w)
 {
     word *m = getmemref(&((Apr *)ctx)->membus, (hword)a, 1, NULL);
-    if (!m || a > 0777777UL)
+    if (!m || a > 0777777ULL)
         return 0;
     *m = w;
     return 1;
 }
 
-static int examine(void *ctx, unsigned long a, uint64_t *w)
+static int examine(void *ctx, p10_ulong a, uint64_t *w)
 {
     word *m = getmemref(&((Apr *)ctx)->membus, (hword)a, 1, NULL);
-    if (!m || a > 0777777UL)
+    if (!m || a > 0777777ULL)
         return 0;
     *w = *m;
     return 1;
 }
 
-static const char *execute(void *ctx, unsigned long entry, unsigned long budget,
-                           unsigned long *pc, unsigned long *count)
+static const char *execute(void *ctx, p10_ulong entry, p10_ulong budget,
+                           p10_ulong *pc, p10_ulong *count)
 {
     Apr *apr = ctx;
     used = pulse_count = blt_words = 0;

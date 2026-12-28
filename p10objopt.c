@@ -12,25 +12,26 @@
 #include <string.h>
 
 #include "dobj.h"
+#include "p10-host.h"
 
-#define MAX_REGION 8UL
+#define MAX_REGION 8ULL
 #define F_FIXED 1U
 #define MEM_UNKNOWN (-1)
 #define MEM_AC      (-2)
 
 struct block {
-        unsigned long start;
-        unsigned long end;
-        unsigned long succ[2];
+        p10_ulong start;
+        p10_ulong end;
+        p10_ulong succ[2];
         unsigned int nsucc;
         unsigned int incoming_branch;
         unsigned int incoming_fallthrough;
 };
 
-#define NO_SUCC (~0UL)
+#define NO_SUCC (~0ULL)
 
 static const struct dobj_reloc *rh_reloc(const struct dobj_object *,
-    unsigned long);
+    p10_ulong);
 
 struct input {
         const char *name;
@@ -40,14 +41,14 @@ struct input {
 struct insn {
         struct dobj_word word;
         const struct dobj_object *obj;
-        unsigned long off;
+        p10_ulong off;
         unsigned int ac;
-        unsigned long reads;
-        unsigned long writes;
+        p10_ulong reads;
+        p10_ulong writes;
         int mem_read;
         int mem_write;
         int mem_kind;
-        unsigned long mem_id;
+        p10_ulong mem_id;
         const char *mem_symbol;
         struct dobj_word mem_addend;
         unsigned int flags;
@@ -55,11 +56,11 @@ struct insn {
 
 struct region {
         int input;
-        unsigned long off;
-        unsigned long n;
+        p10_ulong off;
+        p10_ulong n;
         struct insn insn[MAX_REGION];
         int tail_candidate;
-        unsigned long renameable;
+        p10_ulong renameable;
 };
 
 enum candidate_kind {
@@ -70,8 +71,8 @@ enum candidate_kind {
 
 struct normalization_action {
         int input;
-        unsigned long off;
-        unsigned long n;
+        p10_ulong off;
+        p10_ulong n;
         unsigned int order[MAX_REGION];
         int zero_form;
         int rename[16];
@@ -79,26 +80,26 @@ struct normalization_action {
 
 struct candidate {
         enum candidate_kind kind;
-        unsigned long a_region;
-        unsigned long b_region;
+        p10_ulong a_region;
+        p10_ulong b_region;
         struct normalization_action action[2];
-        unsigned long fold_save;
-        unsigned long span;
+        p10_ulong fold_save;
+        p10_ulong span;
 };
 
 struct plan_score {
-        unsigned long fold_save;
-        unsigned long span;
-        unsigned long count;
+        p10_ulong fold_save;
+        p10_ulong span;
+        p10_ulong count;
 };
 
 struct plan_search {
         const struct candidate *candidate;
-        unsigned long count;
+        p10_ulong count;
         unsigned char *current;
         unsigned char *best;
-        unsigned long *suffix_fold;
-        unsigned long *suffix_span;
+        p10_ulong *suffix_fold;
+        p10_ulong *suffix_span;
         struct plan_score best_score;
 };
 
@@ -108,14 +109,14 @@ struct guard_shape {
         const struct block *fall;
         unsigned int family;
         unsigned int condition;
-        unsigned long cond_off;
+        p10_ulong cond_off;
 };
 
 static int
 unconditional_end_word(struct dobj_word w)
 {
-        unsigned long op = (w.lh >> 9) & 0777UL;
-        return op == 0254UL || op == 0263UL; /* JRST, POPJ */
+        p10_ulong op = (w.lh >> 9) & 0777ULL;
+        return op == 0254ULL || op == 0263ULL; /* JRST, POPJ */
 }
 
 static int
@@ -149,7 +150,7 @@ is_always_skip_opcode(unsigned int op)
 static int
 is_control_word(struct dobj_word w)
 {
-        unsigned int op = (unsigned int)((w.lh >> 9) & 0777UL);
+        unsigned int op = (unsigned int)((w.lh >> 9) & 0777ULL);
         if (op == 0254 || op == 0263)
                 return 1;
         if ((op >= 0320 && op <= 0327) || /* JUMP */
@@ -162,18 +163,18 @@ is_control_word(struct dobj_word w)
 static int
 is_invertible_jump(struct dobj_word w)
 {
-        unsigned int op = (unsigned int)((w.lh >> 9) & 0777UL);
+        unsigned int op = (unsigned int)((w.lh >> 9) & 0777ULL);
         return (op >= 0321 && op <= 0327 && op != 0324) ||
             (op >= 0341 && op <= 0347 && op != 0344) ||
             (op >= 0361 && op <= 0367 && op != 0364);
 }
 
-static unsigned long
+static p10_ulong
 build_blocks(const struct dobj_object *o, struct block **out)
 {
         unsigned char *leader;
         struct block *b;
-        unsigned long i, n = 0, cap = 0;
+        p10_ulong i, n = 0, cap = 0;
 
         if (o->text_words == 0) {
                 *out = NULL;
@@ -200,20 +201,20 @@ build_blocks(const struct dobj_object *o, struct block **out)
                 if (is_control_word(o->text[i]))
                         leader[i + 1] = 1;
                 if ((is_conditional_skip_opcode((unsigned int)
-                    ((o->text[i].lh >> 9) & 0777UL)) ||
+                    ((o->text[i].lh >> 9) & 0777ULL)) ||
                     is_always_skip_opcode((unsigned int)
-                    ((o->text[i].lh >> 9) & 0777UL))) &&
+                    ((o->text[i].lh >> 9) & 0777ULL))) &&
                     i + 2 < o->text_words)
                         leader[i + 2] = 1;
         }
 
         for (i = 0; i < o->text_words; ) {
-                unsigned long end = i + 1;
+                p10_ulong end = i + 1;
                 struct block *q;
                 while (end < o->text_words && !leader[end])
                         end++;
                 if (n == cap) {
-                        unsigned long nc = cap ? cap * 2 : 64;
+                        p10_ulong nc = cap ? cap * 2 : 64;
                         q = realloc(*out, (size_t)nc * sizeof(**out));
                         if (q == NULL) {
                                 free(leader);
@@ -236,10 +237,10 @@ build_blocks(const struct dobj_object *o, struct block **out)
         }
         b = *out;
         for (i = 0; i < n; i++) {
-                unsigned long last = b[i].end - 1;
-                unsigned int op = (unsigned int)((o->text[last].lh >> 9) & 0777UL);
+                p10_ulong last = b[i].end - 1;
+                unsigned int op = (unsigned int)((o->text[last].lh >> 9) & 0777ULL);
                 const struct dobj_reloc *rr = rh_reloc(o, last);
-                unsigned long target = NO_SUCC;
+                p10_ulong target = NO_SUCC;
 
                 if (rr != NULL && rr->type == DOBJ_RELOC_LOCAL_RH18 &&
                     rr->target_sec == DOBJ_SEC_TEXT &&
@@ -273,14 +274,14 @@ build_blocks(const struct dobj_object *o, struct block **out)
          * edge cannot: replacing it by JRST would add an instruction.
          */
         for (i = 0; i < n; i++) {
-                unsigned long si;
+                p10_ulong si;
                 for (si = 0; si < b[i].nsucc; si++) {
-                        unsigned long j;
+                        p10_ulong j;
                         for (j = 0; j < n; j++)
                                 if (b[j].start == b[i].succ[si]) {
-                                        unsigned long last = b[i].end - 1;
+                                        p10_ulong last = b[i].end - 1;
                                         unsigned int op = (unsigned int)
-                                            ((o->text[last].lh >> 9) & 0777UL);
+                                            ((o->text[last].lh >> 9) & 0777ULL);
                                         if ((op == 0254 ||
                                             (op >= 0320 && op <= 0327) ||
                                             (op >= 0340 && op <= 0347) ||
@@ -304,9 +305,9 @@ usage(void)
 }
 
 static const struct dobj_reloc *
-half_reloc(const struct dobj_object *o, unsigned long off, int left)
+half_reloc(const struct dobj_object *o, p10_ulong off, int left)
 {
-        unsigned long i;
+        p10_ulong i;
         for (i = 0; i < o->reloc_count; i++)
                 if (o->relocs[i].loc_sec == DOBJ_SEC_TEXT &&
                     o->relocs[i].offset == off &&
@@ -320,15 +321,15 @@ half_reloc(const struct dobj_object *o, unsigned long off, int left)
 }
 
 static const struct dobj_reloc *
-rh_reloc(const struct dobj_object *o, unsigned long off)
+rh_reloc(const struct dobj_object *o, p10_ulong off)
 {
         return half_reloc(o, off, 0);
 }
 
 static int
-has_text_entry(const struct dobj_object *o, unsigned long off)
+has_text_entry(const struct dobj_object *o, p10_ulong off)
 {
-        unsigned long i;
+        p10_ulong i;
         for (i = 0; i < o->symbol_count; i++)
                 if (DOBJ_SYMBOL_DEFINED(o->symbols[i].kind) &&
                     o->symbols[i].sec == DOBJ_SEC_TEXT &&
@@ -346,9 +347,9 @@ has_text_entry(const struct dobj_object *o, unsigned long off)
 }
 
 static int
-has_named_text_entry(const struct dobj_object *o, unsigned long off)
+has_named_text_entry(const struct dobj_object *o, p10_ulong off)
 {
-        unsigned long i;
+        p10_ulong i;
         for (i = 0; i < o->symbol_count; i++)
                 if (DOBJ_SYMBOL_DEFINED(o->symbols[i].kind) &&
                     o->symbols[i].sec == DOBJ_SEC_TEXT &&
@@ -365,17 +366,17 @@ has_named_text_entry(const struct dobj_object *o, unsigned long off)
  * or perform an access that the original sequence did not perform.
  * This is an admission guard for reports, not a rewrite proof. */
 static int
-peephole_pair_admitted(const struct dobj_object *o, unsigned long off)
+peephole_pair_admitted(const struct dobj_object *o, p10_ulong off)
 {
         unsigned int op;
         if (off + 1 >= o->text_words || rh_reloc(o, off) != NULL ||
             half_reloc(o, off, 1) != NULL ||
             half_reloc(o, off + 1, 1) != NULL ||
             has_text_entry(o, off + 1) ||
-            (o->text[off + 1].lh & 037UL) != 0UL)
+            (o->text[off + 1].lh & 037ULL) != 0ULL)
                 return 0;
-        if (off != 0UL) {
-                op = (unsigned int)((o->text[off - 1].lh >> 9) & 0777UL);
+        if (off != 0ULL) {
+                op = (unsigned int)((o->text[off - 1].lh >> 9) & 0777ULL);
                 if (is_conditional_skip_opcode(op) ||
                     is_always_skip_opcode(op) || op >= 0700U)
                         return 0;
@@ -390,68 +391,68 @@ peephole_pair_admitted(const struct dobj_object *o, unsigned long off)
  * This is a report-only candidate: no arbitrary-entry or asynchronous
  * observation proof, and no source rewriting is performed here. */
 static int
-guarded_sum_candidate(const struct dobj_object *o, unsigned long off,
-    unsigned int *srcp, unsigned int *dstp, unsigned long *lowerp,
-    unsigned long *upperp, unsigned long *incrementp)
+guarded_sum_candidate(const struct dobj_object *o, p10_ulong off,
+    unsigned int *srcp, unsigned int *dstp, p10_ulong *lowerp,
+    p10_ulong *upperp, p10_ulong *incrementp)
 {
-        unsigned long guard, branch, i, lower, upper, increment, lh;
+        p10_ulong guard, branch, i, lower, upper, increment, lh;
         unsigned int src, dst, tmp, pred;
         const struct dobj_reloc *r;
-        if (off < 3UL || !peephole_pair_admitted(o, off) ||
-            rh_reloc(o, off + 1UL) != NULL)
+        if (off < 3ULL || !peephole_pair_admitted(o, off) ||
+            rh_reloc(o, off + 1ULL) != NULL)
                 return 0;
         lh = o->text[off].lh;
-        if ((lh >> 9) != 0200UL || (lh & 037UL) != 0UL ||
-            o->text[off].rh == 0UL || o->text[off].rh >= 017UL)
+        if ((lh >> 9) != 0200ULL || (lh & 037ULL) != 0ULL ||
+            o->text[off].rh == 0ULL || o->text[off].rh >= 017ULL)
                 return 0;
         src = (unsigned int)o->text[off].rh;
-        dst = (unsigned int)((lh >> 5) & 017UL);
+        dst = (unsigned int)((lh >> 5) & 017ULL);
         if (!dst || dst == 017U || dst == src ||
-            o->text[off + 1UL].lh != ((0271UL << 9) | ((unsigned long)dst << 5)))
+            o->text[off + 1ULL].lh != ((0271ULL << 9) | ((p10_ulong)dst << 5)))
                 return 0;
-        increment = o->text[off + 1UL].rh;
-        if (!increment || increment > 0777777UL)
+        increment = o->text[off + 1ULL].rh;
+        if (!increment || increment > 0777777ULL)
                 return 0;
-        branch = off - 1UL;
-        if ((o->text[branch].lh >> 9) == 0275UL && off >= 5UL) {
+        branch = off - 1ULL;
+        if ((o->text[branch].lh >> 9) == 0275ULL && off >= 5ULL) {
                 /* Existing grow shape: subtract from a separate register.
                  * It cannot change the guarded source register. */
-                lh = o->text[off - 2UL].lh;
-                tmp = (unsigned int)((lh >> 5) & 017UL);
-                if ((lh >> 9) != 0200UL || (lh & 037UL) ||
+                lh = o->text[off - 2ULL].lh;
+                tmp = (unsigned int)((lh >> 5) & 017ULL);
+                if ((lh >> 9) != 0200ULL || (lh & 037ULL) ||
                     !tmp || tmp == 017U || tmp == src || tmp == dst ||
-                    o->text[off - 2UL].rh == 0UL ||
-                    o->text[off - 2UL].rh >= 017UL ||
-                    o->text[off - 1UL].lh != ((0275UL << 9) | ((unsigned long)tmp << 5)))
+                    o->text[off - 2ULL].rh == 0ULL ||
+                    o->text[off - 2ULL].rh >= 017ULL ||
+                    o->text[off - 1ULL].lh != ((0275ULL << 9) | ((p10_ulong)tmp << 5)))
                         return 0;
-                branch -= 2UL;
+                branch -= 2ULL;
         }
-        if (branch < 2UL || o->text[branch].lh != (0254UL << 9))
+        if (branch < 2ULL || o->text[branch].lh != (0254ULL << 9))
                 return 0;
-        guard = branch - 2UL;
-        lh = (0301UL << 9) | ((unsigned long)src << 5);
-        if (o->text[guard].lh != lh || o->text[guard + 1UL].lh != lh)
+        guard = branch - 2ULL;
+        lh = (0301ULL << 9) | ((p10_ulong)src << 5);
+        if (o->text[guard].lh != lh || o->text[guard + 1ULL].lh != lh)
                 return 0;
         lower = o->text[guard].rh;
-        upper = o->text[guard + 1UL].rh;
-        if (lower >= upper || upper > 0777777UL ||
-            upper - 1UL > 0777777UL - increment)
+        upper = o->text[guard + 1ULL].rh;
+        if (lower >= upper || upper > 0777777ULL ||
+            upper - 1ULL > 0777777ULL - increment)
                 return 0;
-        if (guard != 0UL) {
+        if (guard != 0ULL) {
                 /* Require a non-skipping predecessor in the two tested
                  * C compiler forms. No arbitrary instruction decoding. */
-                lh = o->text[guard - 1UL].lh;
+                lh = o->text[guard - 1ULL].lh;
                 pred = (unsigned int)(lh >> 9);
-                if ((pred != 0201U && pred != 0322U) || (lh & 037UL))
+                if ((pred != 0201U && pred != 0322U) || (lh & 037ULL))
                         return 0;
         }
         r = rh_reloc(o, branch);
         if (r == NULL || r->type != DOBJ_RELOC_LOCAL_RH18 ||
-            r->target_sec != DOBJ_SEC_TEXT || r->addend.lh != 0UL ||
-            (r->addend.rh >= guard && r->addend.rh <= off + 1UL) ||
+            r->target_sec != DOBJ_SEC_TEXT || r->addend.lh != 0ULL ||
+            (r->addend.rh >= guard && r->addend.rh <= off + 1ULL) ||
             r->addend.rh >= o->text_words)
                 return 0;
-        for (i = guard; i <= off + 1UL; ++i) {
+        for (i = guard; i <= off + 1ULL; ++i) {
                 if (half_reloc(o, i, 1) != NULL ||
                     (i != branch && rh_reloc(o, i) != NULL) ||
                     (i != guard && has_text_entry(o, i)))
@@ -463,20 +464,20 @@ guarded_sum_candidate(const struct dobj_object *o, unsigned long off,
 }
 
 static int
-cai0_jrst_replacement(const struct dobj_object *o, unsigned long off,
+cai0_jrst_replacement(const struct dobj_object *o, p10_ulong off,
     unsigned int *replacement)
 {
-        unsigned long lh, nlh;
+        p10_ulong lh, nlh;
         unsigned int op, nextop;
         if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
-        op = (unsigned int)((lh >> 9) & 0777UL);
-        nextop = (unsigned int)((nlh >> 9) & 0777UL);
+        op = (unsigned int)((lh >> 9) & 0777ULL);
+        nextop = (unsigned int)((nlh >> 9) & 0777ULL);
         if (op < 0301 || op > 0307 || o->text[off].rh != 0 ||
-            (lh & 037UL) != 0UL || nextop != 0254 ||
-            ((nlh >> 5) & 017UL) != 0UL)
+            (lh & 037ULL) != 0ULL || nextop != 0254 ||
+            ((nlh >> 5) & 017ULL) != 0ULL)
                 return 0;
         /*
          * CAIx AC,0 skips the JRST when condition x is true.  A single
@@ -488,14 +489,14 @@ cai0_jrst_replacement(const struct dobj_object *o, unsigned long off,
 }
 
 static const char *
-text_symbol_before(const struct dobj_object *o, unsigned long off,
-    unsigned long *basep)
+text_symbol_before(const struct dobj_object *o, p10_ulong off,
+    p10_ulong *basep)
 {
         const char *best = NULL;
-        unsigned long base = 0UL;
-        unsigned long i;
+        p10_ulong base = 0ULL;
+        p10_ulong i;
 
-        for (i = 0UL; i < o->symbol_count; i++) {
+        for (i = 0ULL; i < o->symbol_count; i++) {
                 const struct dobj_symbol *s = &o->symbols[i];
 
                 if (!DOBJ_SYMBOL_DEFINED(s->kind) || s->sec != DOBJ_SEC_TEXT ||
@@ -512,18 +513,18 @@ text_symbol_before(const struct dobj_object *o, unsigned long off,
 }
 
 static void
-print_source_location(FILE *f, const struct input *in, unsigned long off)
+print_source_location(FILE *f, const struct input *in, p10_ulong off)
 {
-        unsigned long base;
+        p10_ulong base;
         const char *s = text_symbol_before(&in->obj, off, &base);
 
         fprintf(f, "%s:", in->name);
         if (s == NULL)
-                fprintf(f, "TEXT+%06lo", off);
+                fprintf(f, "TEXT+%06llo", off);
         else if (base == off)
                 fprintf(f, "%s", s);
         else
-                fprintf(f, "%s+%lo", s, off - base);
+                fprintf(f, "%s+%llo", s, off - base);
 }
 
 static const char *
@@ -547,42 +548,42 @@ condition_mnemonic(unsigned int family, unsigned int op)
 }
 
 static void
-print_ea(FILE *f, const struct dobj_object *o, unsigned long off,
+print_ea(FILE *f, const struct dobj_object *o, p10_ulong off,
     struct dobj_word w)
 {
         const struct dobj_reloc *r = rh_reloc(o, off);
-        unsigned int ind = (unsigned int)((w.lh >> 4) & 1UL);
-        unsigned int xr = (unsigned int)(w.lh & 017UL);
+        unsigned int ind = (unsigned int)((w.lh >> 4) & 1ULL);
+        unsigned int xr = (unsigned int)(w.lh & 017ULL);
 
         if (ind)
                 fputc('@', f);
         if (r != NULL && (r->type == DOBJ_RELOC_SYMBOL_RH18) &&
-            r->symbol != 0UL && r->symbol <= o->symbol_count) {
-                long add = 0L;
-                fprintf(f, "%s", o->symbols[r->symbol - 1UL].name);
-                if (dobj_word_addend18(r->addend, &add) == 0 && add != 0L)
-                        fprintf(f, "%+ld", add);
+            r->symbol != 0ULL && r->symbol <= o->symbol_count) {
+                p10_long add = 0LL;
+                fprintf(f, "%s", o->symbols[r->symbol - 1ULL].name);
+                if (dobj_word_addend18(r->addend, &add) == 0 && add != 0LL)
+                        fprintf(f, "%+lld", add);
         } else if (r != NULL && r->type == DOBJ_RELOC_LOCAL_RH18 &&
             r->target_sec == DOBJ_SEC_TEXT) {
-                unsigned long base;
+                p10_ulong base;
                 const char *s = text_symbol_before(o, r->addend.rh, &base);
                 if (s != NULL && base == r->addend.rh)
                         fprintf(f, "%s", s);
                 else
-                        fprintf(f, "%06lo", r->addend.rh);
+                        fprintf(f, "%06llo", r->addend.rh);
         } else {
-                fprintf(f, "%06lo", w.rh);
+                fprintf(f, "%06llo", w.rh);
         }
         if (xr != 0U)
                 fprintf(f, "(%o)", xr);
 }
 
 static void
-print_subset_insn(FILE *f, const struct dobj_object *o, unsigned long off,
+print_subset_insn(FILE *f, const struct dobj_object *o, p10_ulong off,
     struct dobj_word w)
 {
-        unsigned int op = (unsigned int)((w.lh >> 9) & 0777UL);
-        unsigned int ac = (unsigned int)((w.lh >> 5) & 017UL);
+        unsigned int op = (unsigned int)((w.lh >> 9) & 0777ULL);
+        unsigned int ac = (unsigned int)((w.lh >> 5) & 017ULL);
 
         if (op >= 0300U && op <= 0307U)
                 fprintf(f, "%s %o,", condition_mnemonic(0300U, op), ac);
@@ -599,27 +600,27 @@ print_subset_insn(FILE *f, const struct dobj_object *o, unsigned long off,
         else if (op == 0254U)
                 fprintf(f, "JRST ");
         else {
-                fprintf(f, "%06lo,,%06lo", w.lh, w.rh);
+                fprintf(f, "%06llo,,%06llo", w.lh, w.rh);
                 return;
         }
         print_ea(f, o, off, w);
 }
 
 static struct dobj_word
-peephole_replacement_word(const struct dobj_object *o, unsigned long off,
+peephole_replacement_word(const struct dobj_object *o, p10_ulong off,
     unsigned int replacement)
 {
-        struct dobj_word w = o->text[off + 1UL];
-        unsigned int first_ac = (unsigned int)((o->text[off].lh >> 5) & 017UL);
+        struct dobj_word w = o->text[off + 1ULL];
+        unsigned int first_ac = (unsigned int)((o->text[off].lh >> 5) & 017ULL);
 
-        w.lh &= 037UL;
-        w.lh |= ((unsigned long)replacement << 9) |
-            ((unsigned long)first_ac << 5);
+        w.lh &= 037ULL;
+        w.lh |= ((p10_ulong)replacement << 9) |
+            ((p10_ulong)first_ac << 5);
         return w;
 }
 
 static void
-print_peephole_rewrite(const struct input *in, unsigned long off,
+print_peephole_rewrite(const struct input *in, p10_ulong off,
     unsigned int replacement, const char *reason)
 {
         struct dobj_word nw = peephole_replacement_word(&in->obj, off,
@@ -630,59 +631,59 @@ print_peephole_rewrite(const struct input *in, unsigned long off,
         printf(" : SAVE 1; COST=ZERO; PARTNER=-; LEGAL=%s\n  OLD ", reason);
         print_subset_insn(stdout, &in->obj, off, in->obj.text[off]);
         printf(" ; ");
-        print_subset_insn(stdout, &in->obj, off + 1UL,
-            in->obj.text[off + 1UL]);
+        print_subset_insn(stdout, &in->obj, off + 1ULL,
+            in->obj.text[off + 1ULL]);
         printf("\n  NEW ");
-        print_subset_insn(stdout, &in->obj, off + 1UL, nw);
+        print_subset_insn(stdout, &in->obj, off + 1ULL, nw);
         putchar('\n');
 }
 
 static int
-incdec_jump_replacement(const struct dobj_object *o, unsigned long off,
+incdec_jump_replacement(const struct dobj_object *o, p10_ulong off,
     unsigned int *replacement)
 {
-        unsigned long lh, nlh;
+        p10_ulong lh, nlh;
         unsigned int op, nop, ac, nac;
 
         if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
-        op = (unsigned int)((lh >> 9) & 0777UL);
-        nop = (unsigned int)((nlh >> 9) & 0777UL);
-        ac = (unsigned int)((lh >> 5) & 017UL);
-        nac = (unsigned int)((nlh >> 5) & 017UL);
+        op = (unsigned int)((lh >> 9) & 0777ULL);
+        nop = (unsigned int)((nlh >> 9) & 0777ULL);
+        ac = (unsigned int)((lh >> 5) & 017ULL);
+        nac = (unsigned int)((nlh >> 5) & 017ULL);
         if ((op != 0271 && op != 0275) || o->text[off].rh != 1 ||
-            (lh & 037UL) != 0 || nop < 0321 || nop > 0327 || ac != nac)
+            (lh & 037ULL) != 0 || nop < 0321 || nop > 0327 || ac != nac)
                 return 0;
         *replacement = (op == 0271 ? 0340U : 0360U) + (nop - 0320U);
         return 1;
 }
 
 static int
-incdec_jrst_replacement(const struct dobj_object *o, unsigned long off,
+incdec_jrst_replacement(const struct dobj_object *o, p10_ulong off,
     unsigned int *replacement)
 {
-        unsigned long lh, nlh;
+        p10_ulong lh, nlh;
         unsigned int op, nop, nac;
 
         if (!peephole_pair_admitted(o, off))
                 return 0;
         lh = o->text[off].lh;
         nlh = o->text[off + 1].lh;
-        op = (unsigned int)((lh >> 9) & 0777UL);
-        nop = (unsigned int)((nlh >> 9) & 0777UL);
-        nac = (unsigned int)((nlh >> 5) & 017UL);
+        op = (unsigned int)((lh >> 9) & 0777ULL);
+        nop = (unsigned int)((nlh >> 9) & 0777ULL);
+        nac = (unsigned int)((nlh >> 5) & 017ULL);
         if ((op != 0271 && op != 0275) || o->text[off].rh != 1 ||
-            (lh & 037UL) != 0 || nop != 0254 || nac != 0)
+            (lh & 037ULL) != 0 || nop != 0254 || nac != 0)
                 return 0;
         *replacement = op == 0271 ? 0344U : 0364U; /* AOJA / SOJA */
         return 1;
 }
 
 static int
-reloc_equal(const struct dobj_object *ao, unsigned long aoff,
-    const struct dobj_object *bo, unsigned long boff, int left)
+reloc_equal(const struct dobj_object *ao, p10_ulong aoff,
+    const struct dobj_object *bo, p10_ulong boff, int left)
 {
         const struct dobj_reloc *a = half_reloc(ao, aoff, left);
         const struct dobj_reloc *b = half_reloc(bo, boff, left);
@@ -698,11 +699,11 @@ reloc_equal(const struct dobj_object *ao, unsigned long aoff,
             a->addend.lh != b->addend.lh || a->addend.rh != b->addend.rh)
                 return 0;
         if (asym) {
-                if (a->symbol == 0UL || a->symbol > ao->symbol_count ||
-                    b->symbol == 0UL || b->symbol > bo->symbol_count)
+                if (a->symbol == 0ULL || a->symbol > ao->symbol_count ||
+                    b->symbol == 0ULL || b->symbol > bo->symbol_count)
                         return 0;
-                return strcmp(ao->symbols[a->symbol - 1UL].name,
-                    bo->symbols[b->symbol - 1UL].name) == 0;
+                return strcmp(ao->symbols[a->symbol - 1ULL].name,
+                    bo->symbols[b->symbol - 1ULL].name) == 0;
         }
         return a->target_sec == b->target_sec;
 }
@@ -730,18 +731,18 @@ zero_form_equal(const struct insn *a, const struct insn *b)
 
         if (insn_equal(a, b))
                 return 1;
-        aop = (unsigned int)((a->word.lh >> 9) & 0777UL);
-        bop = (unsigned int)((b->word.lh >> 9) & 0777UL);
+        aop = (unsigned int)((a->word.lh >> 9) & 0777ULL);
+        bop = (unsigned int)((b->word.lh >> 9) & 0777ULL);
         if (!((aop == 0201 && bop == 0400) ||
             (aop == 0400 && bop == 0201)))
                 return 0;
         if (a->word.rh != 0 || b->word.rh != 0 ||
-            (a->word.lh & 037UL) != 0 || (b->word.lh & 037UL) != 0 ||
+            (a->word.lh & 037ULL) != 0 || (b->word.lh & 037ULL) != 0 ||
             half_reloc(a->obj, a->off, 0) != NULL ||
             half_reloc(b->obj, b->off, 0) != NULL)
                 return 0;
-        aac = (unsigned int)((a->word.lh >> 5) & 017UL);
-        bac = (unsigned int)((b->word.lh >> 5) & 017UL);
+        aac = (unsigned int)((a->word.lh >> 5) & 017ULL);
+        bac = (unsigned int)((b->word.lh >> 5) & 017ULL);
         if (aac != bac)
                 return 0;
         if (aop == 0201 && has_text_entry(a->obj, a->off))
@@ -752,8 +753,8 @@ zero_form_equal(const struct insn *a, const struct insn *b)
 }
 
 static int
-word_at_equal(const struct dobj_object *ao, unsigned long aoff,
-    const struct dobj_object *bo, unsigned long boff)
+word_at_equal(const struct dobj_object *ao, p10_ulong aoff,
+    const struct dobj_object *bo, p10_ulong boff)
 {
         struct insn a, b;
         memset(&a, 0, sizeof(a));
@@ -763,13 +764,13 @@ word_at_equal(const struct dobj_object *ao, unsigned long aoff,
         return insn_equal(&a, &b);
 }
 
-static unsigned long
+static p10_ulong
 common_block_suffix(const struct dobj_object *ao, const struct block *a,
     const struct dobj_object *bo, const struct block *b)
 {
-        unsigned long n = 0;
-        unsigned long an = a->end - a->start;
-        unsigned long bn = b->end - b->start;
+        p10_ulong n = 0;
+        p10_ulong an = a->end - a->start;
+        p10_ulong bn = b->end - b->start;
         while (n < an && n < bn &&
             word_at_equal(ao, a->end - 1 - n, bo, b->end - 1 - n))
                 n++;
@@ -777,9 +778,9 @@ common_block_suffix(const struct dobj_object *ao, const struct block *a,
 }
 
 static const struct block *
-block_at(const struct block *b, unsigned long n, unsigned long start)
+block_at(const struct block *b, p10_ulong n, p10_ulong start)
 {
-        unsigned long i;
+        p10_ulong i;
         for (i = 0; i < n; i++)
                 if (b[i].start == start)
                         return &b[i];
@@ -790,8 +791,8 @@ static int same_block_occurrence(const struct dobj_object *,
     const struct block *, const struct dobj_object *, const struct block *);
 
 static int
-compare_operand_equal(const struct dobj_object *ao, unsigned long aoff,
-    const struct dobj_object *bo, unsigned long boff)
+compare_operand_equal(const struct dobj_object *ao, p10_ulong aoff,
+    const struct dobj_object *bo, p10_ulong boff)
 {
         struct insn a, b;
 
@@ -803,23 +804,23 @@ compare_operand_equal(const struct dobj_object *ao, unsigned long aoff,
          * Strip only the three condition bits.  The CAI/CAM family, AC,
          * indirect/index mode and operand/relocation must still match.
          */
-        a.word.lh &= ~(07UL << 9);
-        b.word.lh &= ~(07UL << 9);
+        a.word.lh &= ~(07ULL << 9);
+        b.word.lh &= ~(07ULL << 9);
         return insn_equal(&a, &b);
 }
 
 static int
 guard_shape_at(const struct dobj_object *o, const struct block *g,
-    const struct block *blocks, unsigned long nb, struct guard_shape *out)
+    const struct block *blocks, p10_ulong nb, struct guard_shape *out)
 {
-        unsigned long last;
+        p10_ulong last;
         unsigned int op, family;
         const struct block *j, *fall, *taken;
 
         if (g->end <= g->start || g->nsucc != 2)
                 return 0;
         last = g->end - 1;
-        op = (unsigned int)((o->text[last].lh >> 9) & 0777UL);
+        op = (unsigned int)((o->text[last].lh >> 9) & 0777ULL);
         family = (unsigned int)skip_family(op);
         if (!is_conditional_skip_opcode(op))
                 return 0;
@@ -831,7 +832,7 @@ guard_shape_at(const struct dobj_object *o, const struct block *g,
         j = block_at(blocks, nb, g->succ[0]);
         fall = block_at(blocks, nb, g->succ[1]);
         if (j == NULL || fall == NULL || j->end != j->start + 1 ||
-            ((o->text[j->start].lh >> 9) & 0777UL) != 0254UL ||
+            ((o->text[j->start].lh >> 9) & 0777ULL) != 0254ULL ||
             j->nsucc != 1 || has_text_entry(o, j->start))
                 return 0;
         taken = block_at(blocks, nb, j->succ[0]);
@@ -850,12 +851,12 @@ guard_shape_at(const struct dobj_object *o, const struct block *g,
         return 1;
 }
 
-static unsigned long
+static p10_ulong
 guard_suffix_score(const struct dobj_object *ao, const struct guard_shape *a,
     const struct dobj_object *bo, const struct guard_shape *b,
-    unsigned long *taken_suffix, unsigned long *fall_suffix)
+    p10_ulong *taken_suffix, p10_ulong *fall_suffix)
 {
-        unsigned long i, an;
+        p10_ulong i, an;
         const struct block *bt, *bf;
 
         *taken_suffix = *fall_suffix = 0;
@@ -892,14 +893,14 @@ same_block_occurrence(const struct dobj_object *ao, const struct block *a,
 }
 
 static int
-local_control_target(const struct dobj_object *o, unsigned long off)
+local_control_target(const struct dobj_object *o, p10_ulong off)
 {
         const struct dobj_reloc *r = rh_reloc(o, off);
         unsigned int op;
         if (r == NULL || r->type != DOBJ_RELOC_LOCAL_RH18 ||
             r->target_sec != DOBJ_SEC_TEXT)
                 return 0;
-        op = (unsigned int)((o->text[off].lh >> 9) & 0777UL);
+        op = (unsigned int)((o->text[off].lh >> 9) & 0777ULL);
         return op == 0254 ||
             (op >= 0320 && op <= 0327) ||
             (op >= 0340 && op <= 0347) ||
@@ -915,11 +916,11 @@ static int
 block_shape_equal(const struct dobj_object *ao, const struct block *a,
     const struct dobj_object *bo, const struct block *b)
 {
-        unsigned long i, n = a->end - a->start;
+        p10_ulong i, n = a->end - a->start;
         if (n != b->end - b->start)
                 return 0;
         for (i = 0; i < n; i++) {
-                unsigned long ap = a->start + i, bp = b->start + i;
+                p10_ulong ap = a->start + i, bp = b->start + i;
                 if (local_control_target(ao, ap) &&
                     local_control_target(bo, bp)) {
                         if (ao->text[ap].lh != bo->text[bp].lh)
@@ -940,8 +941,8 @@ static int
 block_shape_relation(const struct dobj_object *ao, const struct block *a,
     const struct dobj_object *bo, const struct block *b)
 {
-        unsigned long i, n;
-        unsigned long opmask = 0777UL << 9;
+        p10_ulong i, n;
+        p10_ulong opmask = 0777ULL << 9;
         unsigned int aop, bop;
 
         if (block_shape_equal(ao, a, bo, b))
@@ -956,9 +957,9 @@ block_shape_relation(const struct dobj_object *ao, const struct block *a,
                 if (!word_at_equal(ao, a->start + i, bo, b->start + i))
                         return 0;
         aop = (unsigned int)
-            ((ao->text[a->end - 1].lh >> 9) & 0777UL);
+            ((ao->text[a->end - 1].lh >> 9) & 0777ULL);
         bop = (unsigned int)
-            ((bo->text[b->end - 1].lh >> 9) & 0777UL);
+            ((bo->text[b->end - 1].lh >> 9) & 0777ULL);
         if ((aop ^ 04U) != bop ||
             (ao->text[a->end - 1].lh & ~opmask) !=
             (bo->text[b->end - 1].lh & ~opmask) ||
@@ -973,15 +974,15 @@ struct cfg_seen {
         const struct block *b;
 };
 
-static unsigned long
+static p10_ulong
 cfg_shape_score_rec(const struct dobj_object *ao, const struct block *a,
-    const struct block *ab, unsigned long na,
+    const struct block *ab, p10_ulong na,
     const struct dobj_object *bo, const struct block *b,
-    const struct block *bb, unsigned long nb, unsigned int depth,
+    const struct block *bb, p10_ulong nb, unsigned int depth,
     struct cfg_seen *seen, unsigned int nseen, unsigned int *blocks,
     int *closed)
 {
-        unsigned long score, i;
+        p10_ulong score, i;
         int relation;
 
         if (same_block_occurrence(ao, a, bo, b))
@@ -1008,7 +1009,7 @@ cfg_shape_score_rec(const struct dobj_object *ao, const struct block *a,
         score = a->end - a->start;
         (*blocks)++;
         for (i = 0; i < a->nsucc; i++) {
-                unsigned long bj = relation == 2 ? 1UL - i : i;
+                p10_ulong bj = relation == 2 ? 1ULL - i : i;
                 const struct block *as = block_at(ab, na, a->succ[i]);
                 const struct block *bs = block_at(bb, nb, b->succ[bj]);
                 if (as == NULL || bs == NULL) {
@@ -1029,18 +1030,18 @@ cfg_shape_score_rec(const struct dobj_object *ao, const struct block *a,
         return score;
 }
 
-static unsigned long
+static p10_ulong
 cfg_shape_score(const struct dobj_object *ao, const struct block *a,
-    const struct block *ab, unsigned long na,
+    const struct block *ab, p10_ulong na,
     const struct dobj_object *bo, const struct block *b,
-    const struct block *bb, unsigned long nb, unsigned int *blocks,
+    const struct block *bb, p10_ulong nb, unsigned int *blocks,
     int *closed_out)
 {
         struct cfg_seen seen[8];
         int closed = 1;
         *blocks = 0;
         {
-                unsigned long score = cfg_shape_score_rec(
+                p10_ulong score = cfg_shape_score_rec(
                     ao, a, ab, na, bo, b, bb, nb,
                     4, seen, 0, blocks, &closed);
                 *closed_out = closed;
@@ -1050,14 +1051,14 @@ cfg_shape_score(const struct dobj_object *ao, const struct block *a,
 
 static int
 inverted_jump_blocks(const struct dobj_object *ao, const struct block *a,
-    const struct block *ab, unsigned long na,
+    const struct block *ab, p10_ulong na,
     const struct dobj_object *bo, const struct block *b,
-    const struct block *bb, unsigned long nb)
+    const struct block *bb, p10_ulong nb)
 {
-        unsigned long i, an = a->end - a->start;
+        p10_ulong i, an = a->end - a->start;
         unsigned int aop, bop;
         const struct block *at, *af, *bt, *bf;
-        unsigned long opmask = 0777UL << 9;
+        p10_ulong opmask = 0777ULL << 9;
 
         if (an != b->end - b->start || an == 0 ||
             a->nsucc != 2 || b->nsucc != 2)
@@ -1068,8 +1069,8 @@ inverted_jump_blocks(const struct dobj_object *ao, const struct block *a,
         for (i = 0; i + 1 < an; i++)
                 if (!word_at_equal(ao, a->start + i, bo, b->start + i))
                         return 0;
-        aop = (unsigned int)((ao->text[a->end - 1].lh >> 9) & 0777UL);
-        bop = (unsigned int)((bo->text[b->end - 1].lh >> 9) & 0777UL);
+        aop = (unsigned int)((ao->text[a->end - 1].lh >> 9) & 0777ULL);
+        bop = (unsigned int)((bo->text[b->end - 1].lh >> 9) & 0777ULL);
         if ((aop ^ 04U) != bop ||
             (ao->text[a->end - 1].lh & ~opmask) !=
             (bo->text[b->end - 1].lh & ~opmask))
@@ -1084,17 +1085,17 @@ inverted_jump_blocks(const struct dobj_object *ao, const struct block *a,
             block_shape_equal(ao, af, bo, bt);
 }
 
-static unsigned long
+static p10_ulong
 inverted_jump_suffix_score(const struct dobj_object *ao,
-    const struct block *a, const struct block *ab, unsigned long na,
+    const struct block *a, const struct block *ab, p10_ulong na,
     const struct dobj_object *bo, const struct block *b,
-    const struct block *bb, unsigned long nb,
-    unsigned long *taken_suffix, unsigned long *fall_suffix)
+    const struct block *bb, p10_ulong nb,
+    p10_ulong *taken_suffix, p10_ulong *fall_suffix)
 {
-        unsigned long i, an = a->end - a->start;
+        p10_ulong i, an = a->end - a->start;
         unsigned int aop, bop;
         const struct block *at, *af, *bt, *bf;
-        unsigned long opmask = 0777UL << 9;
+        p10_ulong opmask = 0777ULL << 9;
 
         *taken_suffix = *fall_suffix = 0;
         if (an != b->end - b->start || an == 0 ||
@@ -1106,8 +1107,8 @@ inverted_jump_suffix_score(const struct dobj_object *ao,
         for (i = 0; i + 1 < an; i++)
                 if (!word_at_equal(ao, a->start + i, bo, b->start + i))
                         return 0;
-        aop = (unsigned int)((ao->text[a->end - 1].lh >> 9) & 0777UL);
-        bop = (unsigned int)((bo->text[b->end - 1].lh >> 9) & 0777UL);
+        aop = (unsigned int)((ao->text[a->end - 1].lh >> 9) & 0777ULL);
+        bop = (unsigned int)((bo->text[b->end - 1].lh >> 9) & 0777ULL);
         if ((aop ^ 04U) != bop ||
             (ao->text[a->end - 1].lh & ~opmask) !=
             (bo->text[b->end - 1].lh & ~opmask))
@@ -1125,20 +1126,20 @@ inverted_jump_suffix_score(const struct dobj_object *ao,
         return *taken_suffix + *fall_suffix;
 }
 
-static unsigned long
+static p10_ulong
 popj_epilogue_start(const struct dobj_object *o, const struct block *b)
 {
-        unsigned long p;
+        p10_ulong p;
         unsigned int op;
 
         if (b->end <= b->start)
                 return b->end;
         p = b->end - 1;
-        op = (unsigned int)((o->text[p].lh >> 9) & 0777UL);
+        op = (unsigned int)((o->text[p].lh >> 9) & 0777ULL);
         if (op != 0263) /* POPJ */
                 return b->end;
         while (p > b->start) {
-                op = (unsigned int)((o->text[p - 1].lh >> 9) & 0777UL);
+                op = (unsigned int)((o->text[p - 1].lh >> 9) & 0777ULL);
                 if (op != 0262) /* POP */
                         break;
                 p--;
@@ -1146,13 +1147,13 @@ popj_epilogue_start(const struct dobj_object *o, const struct block *b)
         return p;
 }
 
-static unsigned long
+static p10_ulong
 common_epilogue_suffix(const struct dobj_object *ao, const struct block *a,
     const struct dobj_object *bo, const struct block *b)
 {
-        unsigned long as = popj_epilogue_start(ao, a);
-        unsigned long bs = popj_epilogue_start(bo, b);
-        unsigned long n;
+        p10_ulong as = popj_epilogue_start(ao, a);
+        p10_ulong bs = popj_epilogue_start(bo, b);
+        p10_ulong n;
 
         if (as == a->end || bs == b->end)
                 return 0;
@@ -1164,10 +1165,10 @@ common_epilogue_suffix(const struct dobj_object *ao, const struct block *a,
         return n;
 }
 
-static unsigned long
-branch_targets_offset(const struct dobj_object *o, unsigned long off)
+static p10_ulong
+branch_targets_offset(const struct dobj_object *o, p10_ulong off)
 {
-        unsigned long i, n = 0;
+        p10_ulong i, n = 0;
         for (i = 0; i < o->reloc_count; i++) {
                 const struct dobj_reloc *r = &o->relocs[i];
                 unsigned int op;
@@ -1176,7 +1177,7 @@ branch_targets_offset(const struct dobj_object *o, unsigned long off)
                     r->target_sec != DOBJ_SEC_TEXT ||
                     r->addend.rh != off || r->offset >= o->text_words)
                         continue;
-                op = (unsigned int)((o->text[r->offset].lh >> 9) & 0777UL);
+                op = (unsigned int)((o->text[r->offset].lh >> 9) & 0777ULL);
                 if (op == 0254 ||
                     (op >= 0320 && op <= 0327) ||
                     (op >= 0340 && op <= 0347) ||
@@ -1187,12 +1188,12 @@ branch_targets_offset(const struct dobj_object *o, unsigned long off)
 }
 
 static int
-has_fallthrough_into(const struct dobj_object *o, unsigned long off)
+has_fallthrough_into(const struct dobj_object *o, p10_ulong off)
 {
         unsigned int op;
         if (off == 0)
                 return 0;
-        op = (unsigned int)((o->text[off - 1].lh >> 9) & 0777UL);
+        op = (unsigned int)((o->text[off - 1].lh >> 9) & 0777ULL);
         /*
          * Be conservative.  JRST and POPJ are the only terminal forms this
          * analyzer currently proves cannot reach the following word.
@@ -1201,8 +1202,8 @@ has_fallthrough_into(const struct dobj_object *o, unsigned long off)
 }
 
 static int
-retargetable_tail(const struct dobj_object *o, unsigned long off,
-    unsigned long words)
+retargetable_tail(const struct dobj_object *o, p10_ulong off,
+    p10_ulong words)
 {
         return branch_targets_offset(o, off) != 0 &&
             !has_fallthrough_into(o, off) && words != 0 &&
@@ -1210,13 +1211,13 @@ retargetable_tail(const struct dobj_object *o, unsigned long off,
 }
 
 static int
-memory_id(const struct dobj_object *o, unsigned long off,
-    int *kind, unsigned long *id)
+memory_id(const struct dobj_object *o, p10_ulong off,
+    int *kind, p10_ulong *id)
 {
         const struct dobj_reloc *r = rh_reloc(o, off);
         if (r == NULL) {
                 *id = o->text[off].rh;
-                *kind = *id < 020UL ? MEM_AC : DOBJ_SEC_ABS;
+                *kind = *id < 020ULL ? MEM_AC : DOBJ_SEC_ABS;
                 return 1;
         }
         if (r->type == DOBJ_RELOC_LOCAL_RH18) {
@@ -1243,11 +1244,11 @@ memory_id(const struct dobj_object *o, unsigned long off,
 static void
 normalize_ac_memory(struct insn *d)
 {
-        unsigned long bit;
+        p10_ulong bit;
 
         if (d->mem_kind != MEM_AC)
                 return;
-        bit = 1UL << d->mem_id;
+        bit = 1ULL << d->mem_id;
         if (d->mem_read)
                 d->reads |= bit;
         if (d->mem_write)
@@ -1255,7 +1256,7 @@ normalize_ac_memory(struct insn *d)
         d->mem_read = 0;
         d->mem_write = 0;
         d->mem_kind = 0;
-        d->mem_id = 0UL;
+        d->mem_id = 0ULL;
 }
 
 /*
@@ -1264,14 +1265,14 @@ normalize_ac_memory(struct insn *d)
  * alias analysis must be correct before they may cross each other.
  */
 static int
-decode_safe(const struct dobj_object *o, unsigned long off, struct insn *d)
+decode_safe(const struct dobj_object *o, p10_ulong off, struct insn *d)
 {
-        unsigned long lh = o->text[off].lh;
-        unsigned int op = (unsigned int)((lh >> 9) & 0777UL);
-        unsigned int ac = (unsigned int)((lh >> 5) & 017UL);
-        unsigned int ind = (unsigned int)((lh >> 4) & 1UL);
-        unsigned int xr = (unsigned int)(lh & 017UL);
-        unsigned long bit = 1UL << ac;
+        p10_ulong lh = o->text[off].lh;
+        unsigned int op = (unsigned int)((lh >> 9) & 0777ULL);
+        unsigned int ac = (unsigned int)((lh >> 5) & 017ULL);
+        unsigned int ind = (unsigned int)((lh >> 4) & 1ULL);
+        unsigned int xr = (unsigned int)(lh & 017ULL);
+        p10_ulong bit = 1ULL << ac;
 
         if (ind || xr)
                 return 0;
@@ -1437,11 +1438,11 @@ decode_safe(const struct dobj_object *o, unsigned long off, struct insn *d)
  * instructions; uncertainty means the AC is not renameable.
  */
 static int
-ac_local_to_region(const struct dobj_object *o, unsigned long off,
-    unsigned long n, unsigned int ac)
+ac_local_to_region(const struct dobj_object *o, p10_ulong off,
+    p10_ulong n, unsigned int ac)
 {
-        unsigned long i;
-        unsigned long bit = 1UL << ac;
+        p10_ulong i;
+        p10_ulong bit = 1ULL << ac;
         int killed_in = 0;
 
         if (ac == 0 || ac == 15)
@@ -1492,9 +1493,9 @@ independent(const struct insn *a, const struct insn *b)
 }
 
 static void
-build_pred(const struct insn *v, unsigned long n, unsigned int pred[MAX_REGION])
+build_pred(const struct insn *v, p10_ulong n, unsigned int pred[MAX_REGION])
 {
-        unsigned long i, j;
+        p10_ulong i, j;
         for (i = 0; i < n; i++) pred[i] = 0;
         for (i = 0; i < n; i++)
                 for (j = i + 1; j < n; j++)
@@ -1510,11 +1511,11 @@ build_pred(const struct insn *v, unsigned long n, unsigned int pred[MAX_REGION])
 static int
 common_schedule_rec(const struct region *a, const struct region *b,
     const unsigned int ap[MAX_REGION], const unsigned int bp[MAX_REGION],
-    unsigned int adone, unsigned int bdone, unsigned long depth,
+    unsigned int adone, unsigned int bdone, p10_ulong depth,
     int (*equal)(const struct insn *, const struct insn *),
     unsigned int aorder[MAX_REGION], unsigned int border[MAX_REGION])
 {
-        unsigned long i, j;
+        p10_ulong i, j;
         if (depth == a->n) return 1;
         for (i = 0; i < a->n; i++) {
                 if ((adone & (1U << i)) || (ap[i] & ~adone)) continue;
@@ -1553,12 +1554,12 @@ static int
 mapped_insn_equal(const struct insn *a, const struct insn *b,
     int amap[16], int bmap[16])
 {
-        unsigned int aa = (unsigned int)((a->word.lh >> 5) & 017UL);
-        unsigned int ba = (unsigned int)((b->word.lh >> 5) & 017UL);
+        unsigned int aa = (unsigned int)((a->word.lh >> 5) & 017ULL);
+        unsigned int ba = (unsigned int)((b->word.lh >> 5) & 017ULL);
         struct insn ac = *a, bc = *b;
 
-        ac.word.lh &= ~0740UL;
-        bc.word.lh &= ~0740UL;
+        ac.word.lh &= ~0740ULL;
+        bc.word.lh &= ~0740ULL;
         if (!insn_equal(&ac, &bc))
                 return 0;
         if (aa == 0 || aa == 15 || ba == 0 || ba == 15)
@@ -1572,11 +1573,11 @@ mapped_insn_equal(const struct insn *a, const struct insn *b,
 static int
 common_rename_rec(const struct region *a, const struct region *b,
     const unsigned int ap[MAX_REGION], const unsigned int bp[MAX_REGION],
-    unsigned int adone, unsigned int bdone, unsigned long depth,
+    unsigned int adone, unsigned int bdone, p10_ulong depth,
     int amap[16], int bmap[16], unsigned int aorder[MAX_REGION],
     unsigned int border[MAX_REGION], int out_amap[16], int out_bmap[16])
 {
-        unsigned long i, j;
+        p10_ulong i, j;
         if (depth == a->n) {
                 memcpy(out_amap, amap, 16U * sizeof(out_amap[0]));
                 memcpy(out_bmap, bmap, 16U * sizeof(out_bmap[0]));
@@ -1592,8 +1593,8 @@ common_rename_rec(const struct region *a, const struct region *b,
                         aa = a->insn[i].ac;
                         ba = b->insn[j].ac;
                         if (aa != ba &&
-                            (((a->renameable >> aa) & 1UL) == 0 ||
-                            ((b->renameable >> ba) & 1UL) == 0))
+                            (((a->renameable >> aa) & 1ULL) == 0 ||
+                            ((b->renameable >> ba) & 1ULL) == 0))
                                 continue;
                         if (!mapped_insn_equal(&a->insn[i], &b->insn[j],
                             am, bm)) continue;
@@ -1632,22 +1633,22 @@ find_common_zero_schedule(const struct region *a, const struct region *b,
 }
 
 static void
-print_order(const unsigned int order[MAX_REGION], unsigned long n)
+print_order(const unsigned int order[MAX_REGION], p10_ulong n)
 {
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < n; i++)
-                printf("%s+%o", i == 0UL ? "" : " ", order[i]);
+        for (i = 0ULL; i < n; i++)
+                printf("%s+%o", i == 0ULL ? "" : " ", order[i]);
 }
 
-static unsigned long
+static p10_ulong
 schedule_exact_span(const struct input *in, const struct region *a,
-    const struct region *b, unsigned long *leftp, unsigned long *rightp)
+    const struct region *b, p10_ulong *leftp, p10_ulong *rightp)
 {
         const struct dobj_object *ao = &in[a->input].obj;
         const struct dobj_object *bo = &in[b->input].obj;
-        unsigned long left = 0UL;
-        unsigned long right = 0UL;
+        p10_ulong left = 0ULL;
+        p10_ulong right = 0ULL;
 
         /*
          * The reconstructed common schedule proves the transformed region
@@ -1657,8 +1658,8 @@ schedule_exact_span(const struct input *in, const struct region *a,
          * relocation match after actual source reassembly.
          */
         while (a->off > left && b->off > left &&
-            word_at_equal(ao, a->off - left - 1UL,
-                bo, b->off - left - 1UL))
+            word_at_equal(ao, a->off - left - 1ULL,
+                bo, b->off - left - 1ULL))
                 left++;
         while (a->off + a->n + right < ao->text_words &&
             b->off + b->n + right < bo->text_words &&
@@ -1673,36 +1674,36 @@ schedule_exact_span(const struct input *in, const struct region *a,
 }
 
 static int
-unconditional_end_at(const struct dobj_object *o, unsigned long off)
+unconditional_end_at(const struct dobj_object *o, p10_ulong off)
 {
         unsigned int op;
 
         if (off >= o->text_words)
                 return 0;
-        op = (unsigned int)((o->text[off].lh >> 9) & 0777UL);
+        op = (unsigned int)((o->text[off].lh >> 9) & 0777ULL);
         return op == 0254U || op == 0263U; /* JRST / POPJ */
 }
 
 static int
-isolated_text_block(const struct dobj_object *o, unsigned long off,
-    unsigned long words)
+isolated_text_block(const struct dobj_object *o, p10_ulong off,
+    p10_ulong words)
 {
-        unsigned long i;
+        p10_ulong i;
 
-        if (words == 0UL || off + words > o->text_words)
+        if (words == 0ULL || off + words > o->text_words)
                 return 0;
-        if (off != 0UL && !unconditional_end_at(o, off - 1UL))
+        if (off != 0ULL && !unconditional_end_at(o, off - 1ULL))
                 return 0;
-        if (!unconditional_end_at(o, off + words - 1UL))
+        if (!unconditional_end_at(o, off + words - 1ULL))
                 return 0;
-        for (i = 0UL; i < o->symbol_count; i++) {
+        for (i = 0ULL; i < o->symbol_count; i++) {
                 const struct dobj_symbol *s = &o->symbols[i];
 
                 if (DOBJ_SYMBOL_DEFINED(s->kind) && s->sec == DOBJ_SEC_TEXT &&
                     s->value.rh > off && s->value.rh < off + words)
                         return 0;
         }
-        for (i = 0UL; i < o->reloc_count; i++) {
+        for (i = 0ULL; i < o->reloc_count; i++) {
                 const struct dobj_reloc *r = &o->relocs[i];
 
                 if ((r->type == DOBJ_RELOC_LOCAL_RH18 ||
@@ -1717,36 +1718,36 @@ isolated_text_block(const struct dobj_object *o, unsigned long off,
 }
 
 static int
-removable_text_block(const struct dobj_object *o, unsigned long off,
-    unsigned long words)
+removable_text_block(const struct dobj_object *o, p10_ulong off,
+    p10_ulong words)
 {
         return !has_named_text_entry(o, off) &&
             isolated_text_block(o, off, words);
 }
 
 static int
-ranges_overlap(unsigned long aoff, unsigned long an,
-    unsigned long boff, unsigned long bn)
+ranges_overlap(p10_ulong aoff, p10_ulong an,
+    p10_ulong boff, p10_ulong bn)
 {
         return aoff < boff + bn && boff < aoff + an;
 }
 
-static unsigned long
+static p10_ulong
 schedule_zero_fold_saving(const struct input *in, const struct region *a,
-    const struct region *b, unsigned long left, unsigned long right)
+    const struct region *b, p10_ulong left, p10_ulong right)
 {
         const struct dobj_object *ao = &in[a->input].obj;
         const struct dobj_object *bo = &in[b->input].obj;
-        unsigned long abase = a->off - left;
-        unsigned long bbase = b->off - left;
-        unsigned long span = left + a->n + right;
-        unsigned long best = 0UL;
-        unsigned long suboff;
+        p10_ulong abase = a->off - left;
+        p10_ulong bbase = b->off - left;
+        p10_ulong span = left + a->n + right;
+        p10_ulong best = 0ULL;
+        p10_ulong suboff;
 
-        for (suboff = 0UL; suboff + 4UL <= span; suboff++) {
-                unsigned long words;
+        for (suboff = 0ULL; suboff + 4ULL <= span; suboff++) {
+                p10_ulong words;
 
-                for (words = 4UL; suboff + words <= span; words++) {
+                for (words = 4ULL; suboff + words <= span; words++) {
                         int ar;
                         int br;
 
@@ -1769,20 +1770,20 @@ print_schedule_rewrite(const struct input *in, const struct region *a,
     const unsigned int border[MAX_REGION])
 {
         unsigned int identity[MAX_REGION];
-        unsigned long left, right;
-        unsigned long span = schedule_exact_span(in, a, b, &left, &right);
-        unsigned long fold_save = schedule_zero_fold_saving(in, a, b,
+        p10_ulong left, right;
+        p10_ulong span = schedule_exact_span(in, a, b, &left, &right);
+        p10_ulong fold_save = schedule_zero_fold_saving(in, a, b,
             left, right);
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < a->n; i++)
+        for (i = 0ULL; i < a->n; i++)
                 identity[i] = (unsigned int)i;
         printf("REORDER ");
         print_source_location(stdout, &in[a->input], a->off);
         printf(" <=> ");
         print_source_location(stdout, &in[b->input], b->off);
-        printf(" : SAVE 0; EXPECTED-FOLD-SAVE %lu; "
-            "EXACT-RUN-POTENTIAL %lu (-%lu/+%lu); COST=ZERO; "
+        printf(" : SAVE 0; EXPECTED-FOLD-SAVE %llu; "
+            "EXACT-RUN-POTENTIAL %llu (-%llu/+%llu); COST=ZERO; "
             "LEGAL=DEPENDENCY-DAG-COMMON-SCHEDULE-SINGLE-ENTRY\n",
             fold_save, span, left, right);
         printf("  A OLD ");
@@ -1803,15 +1804,15 @@ print_zero_rewrite(const struct input *in, const struct region *a,
     const unsigned int border[MAX_REGION])
 {
         unsigned int identity[MAX_REGION];
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < a->n; i++)
+        for (i = 0ULL; i < a->n; i++)
                 identity[i] = (unsigned int)i;
         printf("CANON ");
         print_source_location(stdout, &in[a->input], a->off);
         printf(" <=> ");
         print_source_location(stdout, &in[b->input], b->off);
-        printf(" : SAVE 0; FOLD-POTENTIAL %lu; COST=ZERO; "
+        printf(" : SAVE 0; FOLD-POTENTIAL %llu; COST=ZERO; "
             "LEGAL=DEPENDENCY-DAG-PLUS-UNLABELLED-ZERO-FORM\n", a->n);
         printf("  A OLD ");
         print_order(identity, a->n);
@@ -1849,15 +1850,15 @@ print_rename_rewrite(const struct input *in, const struct region *a,
     const unsigned int border[MAX_REGION], const int amap[16])
 {
         unsigned int identity[MAX_REGION];
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < a->n; i++)
+        for (i = 0ULL; i < a->n; i++)
                 identity[i] = (unsigned int)i;
         printf("RENAME-REWRITE ");
         print_source_location(stdout, &in[a->input], a->off);
         printf(" <=> ");
         print_source_location(stdout, &in[b->input], b->off);
-        printf(" : SAVE 0; FOLD-POTENTIAL %lu; COST=ZERO; "
+        printf(" : SAVE 0; FOLD-POTENTIAL %llu; COST=ZERO; "
             "LEGAL=DEPENDENCY-DAG-PLUS-REGION-LOCAL-AC\n", a->n);
         printf("  A OLD ");
         print_order(identity, a->n);
@@ -1884,14 +1885,14 @@ regions_overlap(const struct region *a, const struct region *b)
 static int
 region_needs_zero_form(const struct region *r)
 {
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < r->n; i++) {
+        for (i = 0ULL; i < r->n; i++) {
                 const struct insn *d = &r->insn[i];
-                unsigned int op = (unsigned int)((d->word.lh >> 9) & 0777UL);
+                unsigned int op = (unsigned int)((d->word.lh >> 9) & 0777ULL);
 
-                if (op == 0201U && d->word.rh == 0UL &&
-                    (d->word.lh & 037UL) == 0UL &&
+                if (op == 0201U && d->word.rh == 0ULL &&
+                    (d->word.lh & 037ULL) == 0ULL &&
                     half_reloc(d->obj, d->off, 0) == NULL &&
                     !has_text_entry(d->obj, d->off))
                         return 1;
@@ -1975,7 +1976,7 @@ score_better(const struct plan_score *a, const struct plan_score *b)
          * zero-cost fold saving.  Once a plan is size-positive, use span and
          * candidate count only to break equal-saving ties.
          */
-        if (a->fold_save == 0UL)
+        if (a->fold_save == 0ULL)
                 return 0;
         if (a->span != b->span)
                 return a->span > b->span;
@@ -1983,11 +1984,11 @@ score_better(const struct plan_score *a, const struct plan_score *b)
 }
 
 static int
-candidate_fits(const struct plan_search *s, unsigned long index)
+candidate_fits(const struct plan_search *s, p10_ulong index)
 {
-        unsigned long i;
+        p10_ulong i;
 
-        for (i = 0UL; i < index; i++)
+        for (i = 0ULL; i < index; i++)
                 if (s->current[i] &&
                     candidate_conflict(&s->candidate[i],
                         &s->candidate[index]))
@@ -1996,7 +1997,7 @@ candidate_fits(const struct plan_search *s, unsigned long index)
 }
 
 static void
-plan_search_rec(struct plan_search *s, unsigned long index,
+plan_search_rec(struct plan_search *s, p10_ulong index,
     struct plan_score score)
 {
         if (index == s->count) {
@@ -2022,34 +2023,34 @@ plan_search_rec(struct plan_search *s, unsigned long index,
                 next.fold_save += s->candidate[index].fold_save;
                 next.span += s->candidate[index].span;
                 next.count++;
-                plan_search_rec(s, index + 1UL, next);
+                plan_search_rec(s, index + 1ULL, next);
                 s->current[index] = 0U;
         }
-        plan_search_rec(s, index + 1UL, score);
+        plan_search_rec(s, index + 1ULL, score);
 }
 
 static int
-select_global_candidates(const struct candidate *candidate, unsigned long n,
+select_global_candidates(const struct candidate *candidate, p10_ulong n,
     unsigned char **selectedp, struct plan_score *scorep)
 {
         struct plan_search s;
         struct plan_score zero;
-        unsigned long i;
+        p10_ulong i;
 
         memset(&s, 0, sizeof(s));
         memset(&zero, 0, sizeof(zero));
         s.candidate = candidate;
         s.count = n;
-        if (n == 0UL) {
+        if (n == 0ULL) {
                 *selectedp = NULL;
                 *scorep = zero;
                 return 0;
         }
         s.current = (unsigned char *)calloc((size_t)n, 1U);
         s.best = (unsigned char *)calloc((size_t)n, 1U);
-        s.suffix_fold = (unsigned long *)calloc((size_t)(n + 1UL),
+        s.suffix_fold = (p10_ulong *)calloc((size_t)(n + 1ULL),
             sizeof(*s.suffix_fold));
-        s.suffix_span = (unsigned long *)calloc((size_t)(n + 1UL),
+        s.suffix_span = (p10_ulong *)calloc((size_t)(n + 1ULL),
             sizeof(*s.suffix_span));
         if (s.current == NULL || s.best == NULL || s.suffix_fold == NULL ||
             s.suffix_span == NULL) {
@@ -2057,13 +2058,13 @@ select_global_candidates(const struct candidate *candidate, unsigned long n,
                 free(s.suffix_fold); free(s.suffix_span);
                 return -1;
         }
-        for (i = n; i-- > 0UL; ) {
-                s.suffix_fold[i] = s.suffix_fold[i + 1UL] +
+        for (i = n; i-- > 0ULL; ) {
+                s.suffix_fold[i] = s.suffix_fold[i + 1ULL] +
                     candidate[i].fold_save;
-                s.suffix_span[i] = s.suffix_span[i + 1UL] +
+                s.suffix_span[i] = s.suffix_span[i + 1ULL] +
                     candidate[i].span;
         }
-        plan_search_rec(&s, 0UL, zero);
+        plan_search_rec(&s, 0ULL, zero);
         *selectedp = s.best;
         *scorep = s.best_score;
         free(s.current);
@@ -2073,20 +2074,20 @@ select_global_candidates(const struct candidate *candidate, unsigned long n,
 }
 
 static int
-candidate_add(struct candidate **cp, unsigned long *np, unsigned long *capp,
-    enum candidate_kind kind, unsigned long ar, unsigned long br,
+candidate_add(struct candidate **cp, p10_ulong *np, p10_ulong *capp,
+    enum candidate_kind kind, p10_ulong ar, p10_ulong br,
     const struct region *a, const struct region *b,
     const unsigned int aorder[MAX_REGION],
     const unsigned int border[MAX_REGION], const int amap[16],
-    unsigned long fold_save, unsigned long span)
+    p10_ulong fold_save, p10_ulong span)
 {
         struct candidate *c;
-        unsigned long nc;
+        p10_ulong nc;
         int azero = 0;
         int bzero = 0;
 
         if (*np == *capp) {
-                nc = *capp ? *capp * 2UL : 32UL;
+                nc = *capp ? *capp * 2ULL : 32ULL;
                 c = (struct candidate *)realloc(*cp,
                     (size_t)nc * sizeof(**cp));
                 if (c == NULL)
@@ -2124,13 +2125,13 @@ main(int argc, char **argv)
 {
         struct input *in;
         struct region *r = NULL;
-        unsigned long nr = 0, cap = 0, matches = 0, words = 0;
-        unsigned long sched_matches = 0, sched_words = 0;
-        unsigned long zero_matches = 0, zero_words = 0;
-        unsigned long rename_matches = 0, rename_words = 0;
-        unsigned long peephole_words = 0;
+        p10_ulong nr = 0, cap = 0, matches = 0, words = 0;
+        p10_ulong sched_matches = 0, sched_words = 0;
+        p10_ulong zero_matches = 0, zero_words = 0;
+        p10_ulong rename_matches = 0, rename_words = 0;
+        p10_ulong peephole_words = 0;
         struct candidate *candidate = NULL;
-        unsigned long candidate_count = 0UL, candidate_cap = 0UL;
+        p10_ulong candidate_count = 0ULL, candidate_cap = 0ULL;
         unsigned char *selected = NULL;
         struct plan_score plan_score;
         int ni, ai, first = 1, peephole_only = 0;
@@ -2171,14 +2172,14 @@ main(int argc, char **argv)
 #endif
         }
         for (ai = 0; ai < ni; ai++) {
-                unsigned long off;
+                p10_ulong off;
                 for (off = 0; off < in[ai].obj.text_words; off++) {
                         unsigned int replacement, src, dst;
-                        unsigned long lower, upper, increment;
+                        p10_ulong lower, upper, increment;
                         if (guarded_sum_candidate(&in[ai].obj, off,
                             &src, &dst, &lower, &upper, &increment)) {
-                                printf("GUARDED-SUM-CANDIDATE %s+%06lo : "
-                                    "AC%o IN [%lo,%lo); MOVEI %o,%lo(%o); "
+                                printf("GUARDED-SUM-CANDIDATE %s+%06llo : "
+                                    "AC%o IN [%llo,%llo); MOVEI %o,%llo(%o); "
                                     "POTENTIAL 1; REPORT-ONLY\n",
                                     in[ai].name, off, src, lower, upper,
                                     dst, increment, src);
@@ -2188,7 +2189,7 @@ main(int argc, char **argv)
                                 replacement = 0;
                         else {
                                 fprintf(stderr,
-                                    "PEEP-CAI0-JRST %s+%06lo : SAVE 1; "
+                                    "PEEP-CAI0-JRST %s+%06llo : SAVE 1; "
                                     "JUMP OP %03o\n",
                                     in[ai].name, off, replacement);
                                 print_peephole_rewrite(&in[ai], off,
@@ -2199,13 +2200,13 @@ main(int argc, char **argv)
                         if (incdec_jump_replacement(&in[ai].obj, off,
                             &replacement)) {
                                 fprintf(stderr,
-                                    "PEEP-%sI1-JUMP %s+%06lo : SAVE 1; "
+                                    "PEEP-%sI1-JUMP %s+%06llo : SAVE 1; "
                                     "%s OP %03o\n",
                                     (((in[ai].obj.text[off].lh >> 9) &
-                                    0777UL) == 0271UL) ? "ADD" : "SUB",
+                                    0777ULL) == 0271ULL) ? "ADD" : "SUB",
                                     in[ai].name, off,
                                     (((in[ai].obj.text[off].lh >> 9) &
-                                    0777UL) == 0271UL) ? "AOJ" : "SOJ",
+                                    0777ULL) == 0271ULL) ? "AOJ" : "SOJ",
                                     replacement);
                                 print_peephole_rewrite(&in[ai], off,
                                     replacement,
@@ -2215,13 +2216,13 @@ main(int argc, char **argv)
                         if (incdec_jrst_replacement(&in[ai].obj, off,
                             &replacement)) {
                                 fprintf(stderr,
-                                    "PEEP-%sI1-JRST %s+%06lo : SAVE 1; "
+                                    "PEEP-%sI1-JRST %s+%06llo : SAVE 1; "
                                     "%sA OP %03o\n",
                                     (((in[ai].obj.text[off].lh >> 9) &
-                                    0777UL) == 0271UL) ? "ADD" : "SUB",
+                                    0777ULL) == 0271ULL) ? "ADD" : "SUB",
                                     in[ai].name, off,
                                     (((in[ai].obj.text[off].lh >> 9) &
-                                    0777UL) == 0271UL) ? "AOJ" : "SOJ",
+                                    0777ULL) == 0271ULL) ? "AOJ" : "SOJ",
                                     replacement);
                                 print_peephole_rewrite(&in[ai], off,
                                     replacement,
@@ -2231,17 +2232,17 @@ main(int argc, char **argv)
                 }
         }
         if (peephole_only) {
-                printf("  PEEPHOLE-SHORTENING: %lu WORDS\n", peephole_words);
+                printf("  PEEPHOLE-SHORTENING: %llu WORDS\n", peephole_words);
                 for (ai = 0; ai < ni; ai++) dobj_free(&in[ai].obj);
                 free(in);
                 return 0;
         }
         for (ai = 0; ai < ni; ai++) {
                 struct block *blocks = NULL;
-                unsigned long nb = build_blocks(&in[ai].obj, &blocks);
-                unsigned long bi, max = 0, words = 0, invertible = 0;
+                p10_ulong nb = build_blocks(&in[ai].obj, &blocks);
+                p10_ulong bi, max = 0, words = 0, invertible = 0;
                 for (bi = 0; bi < nb; bi++) {
-                        unsigned long len = blocks[bi].end - blocks[bi].start;
+                        p10_ulong len = blocks[bi].end - blocks[bi].start;
                         words += len;
                         if (len > max) max = len;
                         if (is_invertible_jump(
@@ -2249,27 +2250,27 @@ main(int argc, char **argv)
                                 invertible++;
                 }
                 fprintf(stderr,
-                    "CFG %s: %lu BLOCKS; %lu WORDS; MAX %lu WORDS; "
-                    "%lu INVERTIBLE JUMPS\n",
+                    "CFG %s: %llu BLOCKS; %llu WORDS; MAX %llu WORDS; "
+                    "%llu INVERTIBLE JUMPS\n",
                     in[ai].name, nb, words, max, invertible);
                 free(blocks);
         }
         for (ai = 0; ai < ni; ai++) {
                 int bi;
                 struct block *ab = NULL;
-                unsigned long na = build_blocks(&in[ai].obj, &ab);
+                p10_ulong na = build_blocks(&in[ai].obj, &ab);
                 for (bi = ai; bi < ni; bi++) {
                         struct block *bb = NULL;
-                        unsigned long nb = build_blocks(&in[bi].obj, &bb);
-                        unsigned long x, y;
+                        p10_ulong nb = build_blocks(&in[bi].obj, &bb);
+                        p10_ulong x, y;
                         for (x = 0; x < na; x++)
                                 for (y = (bi == ai ? x + 1 : 0);
                                     y < nb; y++) {
                                         struct guard_shape ag, bg;
-                                        unsigned long gts = 0, gfs = 0;
-                                        unsigned long gscore = 0;
-                                        unsigned long its = 0, ifs = 0;
-                                        unsigned long iscore =
+                                        p10_ulong gts = 0, gfs = 0;
+                                        p10_ulong gscore = 0;
+                                        p10_ulong its = 0, ifs = 0;
+                                        p10_ulong iscore =
                                             inverted_jump_suffix_score(
                                             &in[ai].obj, &ab[x], ab, na,
                                             &in[bi].obj, &bb[y], bb, nb,
@@ -2278,9 +2279,9 @@ main(int argc, char **argv)
                                             (its >= 2 || ifs >= 2))
                                                 fprintf(stderr,
                                                     "CFG-INVERT-SUFFIX "
-                                                    "%s+%06lo <=> %s+%06lo : "
-                                                    "TAKEN %lu FALL %lu "
-                                                    "SCORE %lu\n",
+                                                    "%s+%06llo <=> %s+%06llo : "
+                                                    "TAKEN %llu FALL %llu "
+                                                    "SCORE %llu\n",
                                                     in[ai].name, ab[x].start,
                                                     in[bi].name, bb[y].start,
                                                     its, ifs, iscore);
@@ -2296,9 +2297,9 @@ main(int argc, char **argv)
                                             (gts >= 2 || gfs >= 2))
                                                 fprintf(stderr,
                                                     "CFG-GUARD-SUFFIX "
-                                                    "%s+%06lo <=> %s+%06lo : "
-                                                    "TAKEN %lu FALL %lu "
-                                                    "SCORE %lu\n",
+                                                    "%s+%06llo <=> %s+%06llo : "
+                                                    "TAKEN %llu FALL %llu "
+                                                    "SCORE %llu\n",
                                                     in[ai].name, ab[x].start,
                                                     in[bi].name, bb[y].start,
                                                     gts, gfs, gscore);
@@ -2308,15 +2309,15 @@ main(int argc, char **argv)
                                             block_shape_equal(
                                             &in[ai].obj, &ab[x],
                                             &in[bi].obj, &bb[y])) {
-                                                unsigned long blen =
+                                                p10_ulong blen =
                                                     ab[x].end - ab[x].start;
-                                                unsigned long exact =
+                                                p10_ulong exact =
                                                     common_block_suffix(
                                                     &in[ai].obj, &ab[x],
                                                     &in[bi].obj, &bb[y]);
                                                 unsigned int sblocks = 0;
                                                 int sclosed = 0;
-                                                unsigned long sscore =
+                                                p10_ulong sscore =
                                                     cfg_shape_score(
                                                     &in[ai].obj, &ab[x],
                                                     ab, na, &in[bi].obj,
@@ -2327,10 +2328,10 @@ main(int argc, char **argv)
                                                     sscore > blen)
                                                         fprintf(stderr,
                                                             "CFG-SUBGRAPH%s "
-                                                            "%s+%06lo <=> "
-                                                            "%s+%06lo : "
+                                                            "%s+%06llo <=> "
+                                                            "%s+%06llo : "
                                                             "%u BLOCKS; "
-                                                            "%lu WORDS\n",
+                                                            "%llu WORDS\n",
                                                             sclosed ?
                                                             "-CLOSED" : "",
                                                             in[ai].name,
@@ -2342,9 +2343,9 @@ main(int argc, char **argv)
                                                     exact != blen)
                                                         fprintf(stderr,
                                                             "CFG-SHAPE-%s "
-                                                            "%s+%06lo <=> "
-                                                            "%s+%06lo : "
-                                                            "%lu WORDS; "
+                                                            "%s+%06llo <=> "
+                                                            "%s+%06llo : "
+                                                            "%llu WORDS; "
                                                             "%u/%u SUCC\n",
                                                             (has_named_text_entry(
                                                             &in[ai].obj,
@@ -2365,21 +2366,21 @@ main(int argc, char **argv)
                                             &in[ai].obj, &ab[x], ab, na,
                                             &in[bi].obj, &bb[y], bb, nb))
                                                 fprintf(stderr,
-                                                    "CFG-INVERT %s+%06lo <=> "
-                                                    "%s+%06lo\n",
+                                                    "CFG-INVERT %s+%06llo <=> "
+                                                    "%s+%06llo\n",
                                                     in[ai].name, ab[x].start,
                                                     in[bi].name, bb[y].start);
-                                        unsigned long n = common_block_suffix(
+                                        p10_ulong n = common_block_suffix(
                                             &in[ai].obj, &ab[x],
                                             &in[bi].obj, &bb[y]);
-                                        unsigned long en =
+                                        p10_ulong en =
                                             common_epilogue_suffix(
                                             &in[ai].obj, &ab[x],
                                             &in[bi].obj, &bb[y]);
                                         if (en >= 2)
                                                 fprintf(stderr,
-                                                    "EPILOGUE-SUFFIX%s %s+%06lo "
-                                                    "<=> %s+%06lo : %lu WORDS\n",
+                                                    "EPILOGUE-SUFFIX%s %s+%06llo "
+                                                    "<=> %s+%06llo : %llu WORDS\n",
                                                     (retargetable_tail(
                                                     &in[ai].obj,
                                                     ab[x].end - en, en) ||
@@ -2393,8 +2394,8 @@ main(int argc, char **argv)
                                                     bb[y].end - en, en);
                                         if (n >= 3)
                                                 fprintf(stderr,
-                                                    "CFG-SUFFIX%s%s %s+%06lo <=> "
-                                                    "%s+%06lo : %lu WORDS\n",
+                                                    "CFG-SUFFIX%s%s %s+%06llo <=> "
+                                                    "%s+%06llo : %llu WORDS\n",
                                                     (retargetable_tail(
                                                     &in[ai].obj,
                                                     ab[x].end - n, n) ||
@@ -2423,10 +2424,10 @@ main(int argc, char **argv)
                 free(ab);
         }
         for (ai = 0; ai < ni; ai++) {
-                unsigned long start;
+                p10_ulong start;
                 for (start = 0; start < in[ai].obj.text_words; start++) {
                         struct insn v[MAX_REGION];
-                        unsigned long n = 0, len;
+                        p10_ulong n = 0, len;
 
                         while (start + n < in[ai].obj.text_words &&
                             n < MAX_REGION &&
@@ -2448,10 +2449,10 @@ main(int argc, char **argv)
                                  * prefix from this start is source-rewriteable.
                                  */
                                 if (has_text_entry(&in[ai].obj,
-                                    start + len - 1UL))
+                                    start + len - 1ULL))
                                         break;
                                 if (nr == cap) {
-                                        unsigned long nc = cap ? cap * 2 : 256;
+                                        p10_ulong nc = cap ? cap * 2 : 256;
                                         q = realloc(r, (size_t)nc * sizeof(*r));
                                         if (q == NULL) return 1;
                                         r = q; cap = nc;
@@ -2471,7 +2472,7 @@ main(int argc, char **argv)
                                                     &in[ai].obj, start, len,
                                                     ac))
                                                         r[nr].renameable |=
-                                                            1UL << ac;
+                                                            1ULL << ac;
                                 }
                                 memcpy(r[nr].insn, v,
                                     (size_t)len * sizeof(v[0]));
@@ -2479,15 +2480,15 @@ main(int argc, char **argv)
                         }
                 }
         }
-        for (unsigned long i = 0; i < nr; i++)
-                for (unsigned long j = i + 1; j < nr; j++) {
+        for (p10_ulong i = 0; i < nr; i++)
+                for (p10_ulong j = i + 1; j < nr; j++) {
                         int sched;
                         int zero;
                         int renamed;
                         unsigned int aorder[MAX_REGION];
                         unsigned int border[MAX_REGION];
                         int amap[16], bmap[16];
-                        unsigned long left, right, span, fold_save;
+                        p10_ulong left, right, span, fold_save;
                         enum candidate_kind kind;
                         if (regions_overlap(&r[i], &r[j]) ||
                             r[i].n != r[j].n)
@@ -2503,7 +2504,7 @@ main(int argc, char **argv)
                         if (!sched && !zero && !renamed) continue;
                         /* Ignore regions already byte-identical in source order. */
                         int identical = 1;
-                        for (unsigned long k = 0; k < r[i].n; k++)
+                        for (p10_ulong k = 0; k < r[i].n; k++)
                                 if (in[r[i].input].obj.text[r[i].off+k].lh !=
                                     in[r[j].input].obj.text[r[j].off+k].lh ||
                                     in[r[i].input].obj.text[r[i].off+k].rh !=
@@ -2531,7 +2532,7 @@ main(int argc, char **argv)
                         else
                                 print_rename_rewrite(in, &r[i], &r[j],
                                     aorder, border, amap);
-                        printf("%s%s %s+%06lo <=> %s+%06lo : %lu WORDS\n",
+                        printf("%s%s %s+%06llo <=> %s+%06llo : %llu WORDS\n",
                             (r[i].tail_candidate && r[j].tail_candidate) ?
                                 "TAIL-" : "",
                             sched ? "SCHEDULE" :
@@ -2553,33 +2554,33 @@ main(int argc, char **argv)
                 fprintf(stderr, "p10objopt: out of memory\n");
                 return 1;
         }
-        printf("GLOBAL-PLAN: %lu/%lu CANDIDATES; EXPECTED-FOLD-SAVE-SCORE %lu; "
-            "EXACT-RUN-SCORE %lu\n", plan_score.count, candidate_count,
+        printf("GLOBAL-PLAN: %llu/%llu CANDIDATES; EXPECTED-FOLD-SAVE-SCORE %llu; "
+            "EXACT-RUN-SCORE %llu\n", plan_score.count, candidate_count,
             plan_score.fold_save, plan_score.span);
-        for (unsigned long i = 0UL; i < candidate_count; i++) {
+        for (p10_ulong i = 0ULL; i < candidate_count; i++) {
                 const struct candidate *c;
                 if (selected == NULL || !selected[i])
                         continue;
                 c = &candidate[i];
-                printf("  SELECT %lu %s ", i + 1UL,
+                printf("  SELECT %llu %s ", i + 1ULL,
                     candidate_name(c->kind));
                 print_source_location(stdout,
                     &in[r[c->a_region].input], r[c->a_region].off);
                 printf(" <=> ");
                 print_source_location(stdout,
                     &in[r[c->b_region].input], r[c->b_region].off);
-                printf(" : EXPECTED-FOLD-SAVE %lu; EXACT-RUN %lu\n",
+                printf(" : EXPECTED-FOLD-SAVE %llu; EXACT-RUN %llu\n",
                     c->fold_save, c->span);
         }
-        printf("SUMMARY: %lu REORDERING MATCHES; %lu MATCHED WORDS (NON-ADDITIVE)\n",
+        printf("SUMMARY: %llu REORDERING MATCHES; %llu MATCHED WORDS (NON-ADDITIVE)\n",
             matches, words);
-        printf("  SCHEDULE-ONLY: %lu MATCHES; %lu WORDS\n",
+        printf("  SCHEDULE-ONLY: %llu MATCHES; %llu WORDS\n",
             sched_matches, sched_words);
-        printf("  ZERO-FORM-CANON: %lu MATCHES; %lu WORDS\n",
+        printf("  ZERO-FORM-CANON: %llu MATCHES; %llu WORDS\n",
             zero_matches, zero_words);
-        printf("  AC-RENAME-DEPENDENT: %lu MATCHES; %lu WORDS\n",
+        printf("  AC-RENAME-DEPENDENT: %llu MATCHES; %llu WORDS\n",
             rename_matches, rename_words);
-        printf("  PEEPHOLE-SHORTENING: %lu WORDS\n", peephole_words);
+        printf("  PEEPHOLE-SHORTENING: %llu WORDS\n", peephole_words);
         for (ai = 0; ai < ni; ai++) dobj_free(&in[ai].obj);
         free(selected); free(candidate); free(r); free(in);
         return 0;

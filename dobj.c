@@ -2,20 +2,21 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
-#define HALF_MASK 0777777UL
+#define HALF_MASK 0777777ULL
 #define DOBJ_MAGIC_TEXT "DOBJ1 "
 #define DOBJ_MAGIC_ADDR30 "DOBJ2 "
 #define DOBJ_MAGIC_WORD36 "DOBJ3 "
-#define DOBJ_MAGIC_ABI_SUFFIX 041UL
-#define DOBJ_MAGIC_WEAK_SUFFIX 067UL
-#define DOBJ_MAGIC_WEAK_ABI_SUFFIX 070UL
+#define DOBJ_MAGIC_ABI_SUFFIX 041ULL
+#define DOBJ_MAGIC_WEAK_SUFFIX 067ULL
+#define DOBJ_MAGIC_WEAK_ABI_SUFFIX 070ULL
 #define DARC_MAGIC_TEXT "DARC1 "
 
 static struct dobj_word sixbit_word(const char *s)
 {
     struct dobj_word w;
-    unsigned long v[6];
+    p10_ulong v[6];
     int i;
 
     for (i = 0; i < 6; i++) {
@@ -23,7 +24,7 @@ static struct dobj_word sixbit_word(const char *s)
         ch = (unsigned int)(unsigned char)s[i];
         if (ch < 040U || ch > 0137U)
             ch = 040U;
-        v[i] = (unsigned long)(ch - 040U) & 077UL;
+        v[i] = (p10_ulong)(ch - 040U) & 077ULL;
     }
     w.lh = (v[0] << 12) | (v[1] << 6) | v[2];
     w.rh = (v[3] << 12) | (v[4] << 6) | v[5];
@@ -37,11 +38,11 @@ static int word_equal(struct dobj_word a, struct dobj_word b)
 
 void dobj_word_zero(struct dobj_word *w)
 {
-    w->lh = 0UL;
-    w->rh = 0UL;
+    w->lh = 0ULL;
+    w->rh = 0ULL;
 }
 
-struct dobj_word dobj_word_halves(unsigned long lh, unsigned long rh)
+struct dobj_word dobj_word_halves(p10_ulong lh, p10_ulong rh)
 {
     struct dobj_word w;
     w.lh = lh & HALF_MASK;
@@ -51,19 +52,19 @@ struct dobj_word dobj_word_halves(unsigned long lh, unsigned long rh)
 
 int dobj_word_is_zero(struct dobj_word w)
 {
-    return w.lh == 0UL && w.rh == 0UL;
+    return w.lh == 0ULL && w.rh == 0ULL;
 }
 
-int dobj_word_addend18(struct dobj_word w, long *value)
+int dobj_word_addend18(struct dobj_word w, p10_long *value)
 {
-    unsigned long rh;
+    p10_ulong rh;
     rh = w.rh & HALF_MASK;
-    if (w.lh == 0UL) {
-        *value = (long)rh;
+    if (w.lh == 0ULL) {
+        *value = (p10_long)rh;
         return 0;
     }
-    if (w.lh == HALF_MASK && (rh & 0400000UL) != 0UL) {
-        *value = (long)rh - 01000000L;
+    if (w.lh == HALF_MASK && (rh & 0400000ULL) != 0ULL) {
+        *value = (p10_long)rh - 01000000LL;
         return 0;
     }
     return -1;
@@ -71,18 +72,18 @@ int dobj_word_addend18(struct dobj_word w, long *value)
 
 /* ADDR30 uses a signed 36-bit addend with magnitude at most 2^30-1.
  * Keep arithmetic within a 32-bit signed host long. */
-int dobj_word_addend30(struct dobj_word w, long *value)
+int dobj_word_addend30(struct dobj_word w, p10_long *value)
 {
-    unsigned long low;
+    p10_ulong low;
     if (w.lh > HALF_MASK || w.rh > HALF_MASK)
         return -1;
-    low = ((w.lh & 07777UL) << 18) | w.rh;
-    if (w.lh <= 07777UL) {
-        *value = (long)low;
+    low = ((w.lh & 07777ULL) << 18) | w.rh;
+    if (w.lh <= 07777ULL) {
+        *value = (p10_long)low;
         return 0;
     }
-    if ((w.lh & 0770000UL) == 0770000UL && low != 0UL) {
-        *value = (long)low - 010000000000L;
+    if ((w.lh & 0770000ULL) == 0770000ULL && low != 0ULL) {
+        *value = (p10_long)low - 010000000000LL;
         return 0;
     }
     return -1;
@@ -91,20 +92,20 @@ int dobj_word_addend30(struct dobj_word w, long *value)
 int dobj_read_word(FILE *f, struct dobj_word *w)
 {
     unsigned char b[8];
-    unsigned long lo;
-    unsigned long hi;
+    p10_ulong lo;
+    p10_ulong hi;
 
     if (fread(b, 1U, 8U, f) != 8U)
         return -1;
-    lo = (unsigned long)b[0] |
-         ((unsigned long)b[1] << 8) |
-         ((unsigned long)b[2] << 16) |
-         ((unsigned long)b[3] << 24);
-    hi = (unsigned long)b[4] |
-         ((unsigned long)b[5] << 8) |
-         ((unsigned long)b[6] << 16) |
-         ((unsigned long)b[7] << 24);
-    if ((hi & ~017UL) != 0UL)
+    lo = (p10_ulong)b[0] |
+         ((p10_ulong)b[1] << 8) |
+         ((p10_ulong)b[2] << 16) |
+         ((p10_ulong)b[3] << 24);
+    hi = (p10_ulong)b[4] |
+         ((p10_ulong)b[5] << 8) |
+         ((p10_ulong)b[6] << 16) |
+         ((p10_ulong)b[7] << 24);
+    if ((hi & ~017ULL) != 0ULL)
         return -1;
     w->rh = lo & HALF_MASK;
     w->lh = ((lo >> 18) | (hi << 14)) & HALF_MASK;
@@ -114,54 +115,54 @@ int dobj_read_word(FILE *f, struct dobj_word *w)
 int dobj_write_word(FILE *f, struct dobj_word w)
 {
     unsigned char b[8];
-    unsigned long lo;
-    unsigned long hi;
+    p10_ulong lo;
+    p10_ulong hi;
 
     w.lh &= HALF_MASK;
     w.rh &= HALF_MASK;
-    lo = w.rh | ((w.lh & 037777UL) << 18);
+    lo = w.rh | ((w.lh & 037777ULL) << 18);
     hi = w.lh >> 14;
-    b[0] = (unsigned char)(lo & 0377UL);
-    b[1] = (unsigned char)((lo >> 8) & 0377UL);
-    b[2] = (unsigned char)((lo >> 16) & 0377UL);
-    b[3] = (unsigned char)((lo >> 24) & 0377UL);
-    b[4] = (unsigned char)(hi & 0377UL);
-    b[5] = (unsigned char)((hi >> 8) & 0377UL);
-    b[6] = (unsigned char)((hi >> 16) & 0377UL);
-    b[7] = (unsigned char)((hi >> 24) & 0377UL);
+    b[0] = (unsigned char)(lo & 0377ULL);
+    b[1] = (unsigned char)((lo >> 8) & 0377ULL);
+    b[2] = (unsigned char)((lo >> 16) & 0377ULL);
+    b[3] = (unsigned char)((lo >> 24) & 0377ULL);
+    b[4] = (unsigned char)(hi & 0377ULL);
+    b[5] = (unsigned char)((hi >> 8) & 0377ULL);
+    b[6] = (unsigned char)((hi >> 16) & 0377ULL);
+    b[7] = (unsigned char)((hi >> 24) & 0377ULL);
     return fwrite(b, 1U, 8U, f) == 8U ? 0 : -1;
 }
 
-static unsigned long name_words(unsigned long len)
+static p10_ulong name_words(p10_ulong len)
 {
-    return (len + 3UL) / 4UL;
+    return (len + 3ULL) / 4ULL;
 }
 
 static int write_name(FILE *f, const char *name)
 {
-    unsigned long len;
-    unsigned long i;
+    p10_ulong len;
+    p10_ulong i;
 
-    len = (unsigned long)strlen(name);
-    for (i = 0UL; i < name_words(len); i++) {
+    len = (p10_ulong)strlen(name);
+    for (i = 0ULL; i < name_words(len); i++) {
         struct dobj_word w;
-        unsigned long j;
+        p10_ulong j;
         dobj_word_zero(&w);
-        for (j = 0UL; j < 4UL; j++) {
-            unsigned long p;
+        for (j = 0ULL; j < 4ULL; j++) {
+            p10_ulong p;
             unsigned int ch;
-            p = i * 4UL + j;
+            p = i * 4ULL + j;
             if (p >= len)
                 break;
             ch = (unsigned int)(unsigned char)name[p] & 0177U;
-            if (j == 0UL)
-                w.lh |= ((unsigned long)ch) << 9;
-            else if (j == 1UL)
-                w.lh |= (unsigned long)ch;
-            else if (j == 2UL)
-                w.rh |= ((unsigned long)ch) << 9;
+            if (j == 0ULL)
+                w.lh |= ((p10_ulong)ch) << 9;
+            else if (j == 1ULL)
+                w.lh |= (p10_ulong)ch;
+            else if (j == 2ULL)
+                w.rh |= ((p10_ulong)ch) << 9;
             else
-                w.rh |= (unsigned long)ch;
+                w.rh |= (p10_ulong)ch;
         }
         if (dobj_write_word(f, w) != 0)
             return -1;
@@ -169,26 +170,26 @@ static int write_name(FILE *f, const char *name)
     return 0;
 }
 
-static int read_name(FILE *f, char *name, unsigned long len)
+static int read_name(FILE *f, char *name, p10_ulong len)
 {
-    unsigned long i;
-    unsigned long pos;
+    p10_ulong i;
+    p10_ulong pos;
 
     if (len > DOBJ_NAME_MAX)
         return -1;
-    pos = 0UL;
-    for (i = 0UL; i < name_words(len); i++) {
+    pos = 0ULL;
+    for (i = 0ULL; i < name_words(len); i++) {
         struct dobj_word w;
-        unsigned long v[4];
+        p10_ulong v[4];
         int j;
         if (dobj_read_word(f, &w) != 0)
             return -1;
-        v[0] = (w.lh >> 9) & 0777UL;
-        v[1] = w.lh & 0777UL;
-        v[2] = (w.rh >> 9) & 0777UL;
-        v[3] = w.rh & 0777UL;
+        v[0] = (w.lh >> 9) & 0777ULL;
+        v[1] = w.lh & 0777ULL;
+        v[2] = (w.rh >> 9) & 0777ULL;
+        v[3] = w.rh & 0777ULL;
         for (j = 0; j < 4 && pos < len; j++)
-            name[pos++] = (char)(v[j] & 0177UL);
+            name[pos++] = (char)(v[j] & 0177ULL);
     }
     name[len] = 0;
     return 0;
@@ -208,11 +209,11 @@ void dobj_free(struct dobj_object *obj)
     object_zero(obj);
 }
 
-static void *xarray(unsigned long n, size_t size)
+static void *xarray(p10_ulong n, size_t size)
 {
-    if (n == 0UL)
+    if (n == 0ULL)
         return NULL;
-    if (n > 1000000UL)
+    if (n > 1000000ULL)
         return NULL;
     return calloc((size_t)n, size);
 }
@@ -222,7 +223,7 @@ static void *xarray(unsigned long n, size_t size)
  * the archive member's relocation order. */
 static int addr30_relocations_valid(const struct dobj_object *obj)
 {
-    unsigned long i, count, site;
+    p10_ulong i, count, site;
     unsigned char *used;
     int valid = 0;
     if (obj->text_words > HALF_MASK || obj->data_words > HALF_MASK ||
@@ -232,14 +233,14 @@ static int addr30_relocations_valid(const struct dobj_object *obj)
     if (!obj->reloc_count)
         return 1;
     count = obj->text_words + obj->data_words;
-    used = calloc((size_t)((count + 3UL) / 4UL + 1UL), 1U);
+    used = calloc((size_t)((count + 3ULL) / 4ULL + 1ULL), 1U);
     if (!used)
         return 0;
     for (i = 0; i < obj->reloc_count; ++i) {
         const struct dobj_reloc *r = &obj->relocs[i];
         struct dobj_word word;
         unsigned int mask, shift;
-        long addend;
+        p10_long addend;
         int global = r->type == DOBJ_RELOC_LOCAL_ADDR30 ||
                      r->type == DOBJ_RELOC_SYMBOL_ADDR30;
         if (r->type < DOBJ_RELOC_LOCAL_RH18 ||
@@ -255,13 +256,13 @@ static int addr30_relocations_valid(const struct dobj_object *obj)
             goto done;
         if (r->type & 1) {
             if (r->target_sec < DOBJ_SEC_TEXT || r->target_sec > DOBJ_SEC_BSS ||
-                r->symbol != 0UL)
+                r->symbol != 0ULL)
                 goto done;
         } else if (r->target_sec != DOBJ_SEC_ABS ||
-                   r->symbol == 0UL || r->symbol > obj->symbol_count)
+                   r->symbol == 0ULL || r->symbol > obj->symbol_count)
             goto done;
         if (global) {
-            if ((word.lh & 07777UL) || word.rh ||
+            if ((word.lh & 07777ULL) || word.rh ||
                 dobj_word_addend30(r->addend, &addend) != 0)
                 goto done;
             mask = 3U;
@@ -272,11 +273,11 @@ static int addr30_relocations_valid(const struct dobj_object *obj)
             if ((mask == 1U && word.rh) || (mask == 2U && word.lh))
                 goto done;
         }
-        shift = (unsigned int)(site % 4UL) * 2U;
+        shift = (unsigned int)(site % 4ULL) * 2U;
         mask <<= shift;
-        if (used[site / 4UL] & mask)
+        if (used[site / 4ULL] & mask)
             goto done;
-        used[site / 4UL] |= (unsigned char)mask;
+        used[site / 4ULL] |= (unsigned char)mask;
     }
     valid = 1;
 done:
@@ -289,7 +290,7 @@ done:
  * DOBJ1 retains its existing acceptance rules. */
 static int relocations_valid(const struct dobj_object *obj)
 {
-    unsigned long i, site, prev = 0UL;
+    p10_ulong i, site, prev = 0ULL;
     unsigned int mask, used = 0U;
     int extended = obj->format == DOBJ_FORMAT_WORD36;
     if (obj->format == DOBJ_FORMAT_ADDR30)
@@ -301,16 +302,16 @@ static int relocations_valid(const struct dobj_object *obj)
         obj->symbol_count > HALF_MASK || obj->reloc_count > HALF_MASK ||
         obj->entry_symbol > obj->symbol_count))
         return 0;
-    for (i = 0UL; i < obj->reloc_count; ++i) {
+    for (i = 0ULL; i < obj->reloc_count; ++i) {
         const struct dobj_reloc *r = &obj->relocs[i];
         if (r->type < DOBJ_RELOC_LOCAL_RH18 ||
             (r->type > DOBJ_RELOC_SYMBOL_LH18 &&
              !(extended && r->type == DOBJ_RELOC_WORD36)))
             return 0;
         if (r->target_sec == DOBJ_SEC_WEAK_PTR &&
-            (r->type != DOBJ_RELOC_SYMBOL_RH18 || r->symbol == 0UL ||
+            (r->type != DOBJ_RELOC_SYMBOL_RH18 || r->symbol == 0ULL ||
              r->symbol > obj->symbol_count ||
-             !DOBJ_SYMBOL_WEAK(obj->symbols[r->symbol - 1UL].kind)))
+             !DOBJ_SYMBOL_WEAK(obj->symbols[r->symbol - 1ULL].kind)))
             return 0;
         if (!extended)
             continue;
@@ -318,7 +319,7 @@ static int relocations_valid(const struct dobj_object *obj)
             r->offset >= (r->loc_sec == DOBJ_SEC_TEXT ?
                            obj->text_words : obj->data_words))
             return 0;
-        site = ((unsigned long)r->loc_sec << 18) | r->offset;
+        site = ((p10_ulong)r->loc_sec << 18) | r->offset;
         if (site < prev)
             return 0;
         if (site != prev)
@@ -330,11 +331,11 @@ static int relocations_valid(const struct dobj_object *obj)
         used |= mask;
         prev = site;
         if (r->type == DOBJ_RELOC_WORD36) {
-            unsigned long limit;
+            p10_ulong limit;
             if (r->addend.lh > HALF_MASK || r->addend.rh > HALF_MASK)
                 return 0;
             if (r->target_sec == DOBJ_SEC_ABS) {
-                if (r->symbol == 0UL || r->symbol > obj->symbol_count)
+                if (r->symbol == 0ULL || r->symbol > obj->symbol_count)
                     return 0;
             } else {
                 switch (r->target_sec) {
@@ -356,25 +357,25 @@ int dobj_read(FILE *f, struct dobj_object *obj)
 {
     struct dobj_word h[5];
     struct dobj_word magic;
-    unsigned long i, suffix;
+    p10_ulong i, suffix;
     int weak_format;
 
     object_zero(obj);
-    for (i = 0UL; i < 5UL; i++)
+    for (i = 0ULL; i < 5ULL; i++)
         if (dobj_read_word(f, &h[i]) != 0)
             return -1;
     /* The A suffix distinguishes tagged files from legacy readers. */
-    suffix = h[0].rh & 077UL;
+    suffix = h[0].rh & 077ULL;
     weak_format = suffix == DOBJ_MAGIC_WEAK_SUFFIX ||
                   suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX;
     if (suffix == DOBJ_MAGIC_ABI_SUFFIX || suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX) {
         if (h[3].rh != DOBJ_ABI_NATIVE71 && h[3].rh != DOBJ_ABI_RAW72)
             return -1;
         obj->integer_abi = (int)h[3].rh;
-        h[0].rh &= ~077UL;
-    } else if (h[3].rh != 0UL)
+        h[0].rh &= ~077ULL;
+    } else if (h[3].rh != 0ULL)
         return -1;
-    if (weak_format) h[0].rh &= ~077UL;
+    if (weak_format) h[0].rh &= ~077ULL;
     magic = sixbit_word(DOBJ_MAGIC_TEXT);
     if (!word_equal(h[0], magic)) {
         if (word_equal(h[0], sixbit_word(DOBJ_MAGIC_ADDR30)))
@@ -399,35 +400,35 @@ int dobj_read(FILE *f, struct dobj_object *obj)
         dobj_free(obj);
         return -1;
     }
-    for (i = 0UL; i < obj->text_words; i++)
+    for (i = 0ULL; i < obj->text_words; i++)
         if (dobj_read_word(f, &obj->text[i]) != 0) goto bad;
-    for (i = 0UL; i < obj->data_words; i++)
+    for (i = 0ULL; i < obj->data_words; i++)
         if (dobj_read_word(f, &obj->data[i]) != 0) goto bad;
-    for (i = 0UL; i < obj->symbol_count; i++) {
+    for (i = 0ULL; i < obj->symbol_count; i++) {
         struct dobj_word s0;
-        unsigned long len;
+        p10_ulong len;
         if (dobj_read_word(f, &s0) != 0 ||
             dobj_read_word(f, &obj->symbols[i].value) != 0) goto bad;
-        obj->symbols[i].kind = (int)((s0.lh >> 15) & 07UL);
-        obj->symbols[i].sec = (int)((s0.lh >> 12) & 07UL);
+        obj->symbols[i].kind = (int)((s0.lh >> 15) & 07ULL);
+        obj->symbols[i].sec = (int)((s0.lh >> 12) & 07ULL);
         if (obj->symbols[i].kind < DOBJ_SYM_DEF ||
             obj->symbols[i].kind > (weak_format ? DOBJ_SYM_WEAK_UNDEF : DOBJ_SYM_UNDEF) ||
             obj->symbols[i].sec > DOBJ_SEC_BSS ||
             (!DOBJ_SYMBOL_DEFINED(obj->symbols[i].kind) &&
              (obj->symbols[i].sec != DOBJ_SEC_ABS ||
               !dobj_word_is_zero(obj->symbols[i].value)))) goto bad;
-        len = s0.lh & 077UL;
+        len = s0.lh & 077ULL;
         if (read_name(f, obj->symbols[i].name, len) != 0) goto bad;
     }
-    for (i = 0UL; i < obj->reloc_count; i++) {
+    for (i = 0ULL; i < obj->reloc_count; i++) {
         struct dobj_word r0, r1;
         if (dobj_read_word(f, &r0) != 0 || dobj_read_word(f, &r1) != 0 ||
             dobj_read_word(f, &obj->relocs[i].addend) != 0) goto bad;
-        obj->relocs[i].loc_sec = (int)((r0.lh >> 15) & 07UL);
-        obj->relocs[i].type = (int)((r0.lh >> 12) & 07UL);
+        obj->relocs[i].loc_sec = (int)((r0.lh >> 15) & 07ULL);
+        obj->relocs[i].type = (int)((r0.lh >> 12) & 07ULL);
         if (obj->format != 0 &&
-            ((r0.lh & 0777UL) != 0UL || r1.lh != 0UL)) goto bad;
-        obj->relocs[i].target_sec = (int)((r0.lh >> 9) & 07UL);
+            ((r0.lh & 0777ULL) != 0ULL || r1.lh != 0ULL)) goto bad;
+        obj->relocs[i].target_sec = (int)((r0.lh >> 9) & 07ULL);
         obj->relocs[i].offset = r0.rh;
         obj->relocs[i].symbol = r1.rh;
     }
@@ -442,11 +443,11 @@ bad:
 int dobj_write(FILE *f, const struct dobj_object *obj)
 {
     struct dobj_word h[5];
-    unsigned long i;
+    p10_ulong i;
 
     int weak_format = 0;
     /* Validate before writing any bytes, including in-memory objects. */
-    for (i = 0UL; i < obj->symbol_count; i++) {
+    for (i = 0ULL; i < obj->symbol_count; i++) {
         int kind = obj->symbols[i].kind;
         if (kind < DOBJ_SYM_DEF || kind > DOBJ_SYM_WEAK_UNDEF)
             return -1;
@@ -467,33 +468,33 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
         h[0].rh |= DOBJ_MAGIC_ABI_SUFFIX;
     h[1] = dobj_word_halves(obj->text_words, obj->data_words);
     h[2] = dobj_word_halves(obj->bss_words, obj->symbol_count);
-    h[3] = dobj_word_halves(obj->reloc_count, (unsigned long)obj->integer_abi);
-    h[4] = dobj_word_halves(0UL, obj->entry_symbol);
-    for (i = 0UL; i < 5UL; i++)
+    h[3] = dobj_word_halves(obj->reloc_count, (p10_ulong)obj->integer_abi);
+    h[4] = dobj_word_halves(0ULL, obj->entry_symbol);
+    for (i = 0ULL; i < 5ULL; i++)
         if (dobj_write_word(f, h[i]) != 0) return -1;
-    for (i = 0UL; i < obj->text_words; i++)
+    for (i = 0ULL; i < obj->text_words; i++)
         if (dobj_write_word(f, obj->text[i]) != 0) return -1;
-    for (i = 0UL; i < obj->data_words; i++)
+    for (i = 0ULL; i < obj->data_words; i++)
         if (dobj_write_word(f, obj->data[i]) != 0) return -1;
-    for (i = 0UL; i < obj->symbol_count; i++) {
+    for (i = 0ULL; i < obj->symbol_count; i++) {
         struct dobj_word s0;
-        unsigned long len;
-        len = (unsigned long)strlen(obj->symbols[i].name);
+        p10_ulong len;
+        len = (p10_ulong)strlen(obj->symbols[i].name);
         if (len > DOBJ_NAME_MAX) return -1;
-        s0 = dobj_word_halves(((unsigned long)obj->symbols[i].kind << 15) |
-                              ((unsigned long)obj->symbols[i].sec << 12) | len,
-                              0UL);
+        s0 = dobj_word_halves(((p10_ulong)obj->symbols[i].kind << 15) |
+                              ((p10_ulong)obj->symbols[i].sec << 12) | len,
+                              0ULL);
         if (dobj_write_word(f, s0) != 0 ||
             dobj_write_word(f, obj->symbols[i].value) != 0 ||
             write_name(f, obj->symbols[i].name) != 0) return -1;
     }
-    for (i = 0UL; i < obj->reloc_count; i++) {
+    for (i = 0ULL; i < obj->reloc_count; i++) {
         struct dobj_word r0, r1;
-        r0 = dobj_word_halves(((unsigned long)obj->relocs[i].loc_sec << 15) |
-                              ((unsigned long)obj->relocs[i].type << 12) |
-                              ((unsigned long)obj->relocs[i].target_sec << 9),
+        r0 = dobj_word_halves(((p10_ulong)obj->relocs[i].loc_sec << 15) |
+                              ((p10_ulong)obj->relocs[i].type << 12) |
+                              ((p10_ulong)obj->relocs[i].target_sec << 9),
                               obj->relocs[i].offset);
-        r1 = dobj_word_halves(0UL, obj->relocs[i].symbol);
+        r1 = dobj_word_halves(0ULL, obj->relocs[i].symbol);
         if (dobj_write_word(f, r0) != 0 || dobj_write_word(f, r1) != 0 ||
             dobj_write_word(f, obj->relocs[i].addend) != 0) return -1;
     }
@@ -502,13 +503,13 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
 
 static int probe_magic(FILE *f, const char *text)
 {
-    long pos;
+    p10_long pos;
     struct dobj_word got;
     struct dobj_word want;
     int ok;
 
     pos = ftell(f);
-    if (pos < 0L) return 0;
+    if (pos < 0LL) return 0;
     ok = dobj_read_word(f, &got) == 0;
     if (fseek(f, pos, SEEK_SET) != 0) return 0;
     if (!ok) return 0;
@@ -529,69 +530,69 @@ int dobj_is_object(FILE *f)
 }
 int dobj_is_archive(FILE *f) { return probe_magic(f, DARC_MAGIC_TEXT); }
 
-static unsigned long object_word_count(const struct dobj_object *obj)
+static p10_ulong object_word_count(const struct dobj_object *obj)
 {
-    unsigned long n;
-    unsigned long i;
-    n = 5UL + obj->text_words + obj->data_words + obj->reloc_count * 3UL;
-    for (i = 0UL; i < obj->symbol_count; i++)
-        n += 2UL + name_words((unsigned long)strlen(obj->symbols[i].name));
+    p10_ulong n;
+    p10_ulong i;
+    n = 5ULL + obj->text_words + obj->data_words + obj->reloc_count * 3ULL;
+    for (i = 0ULL; i < obj->symbol_count; i++)
+        n += 2ULL + name_words((p10_ulong)strlen(obj->symbols[i].name));
     return n;
 }
 
 int dobj_archive_write(FILE *out, struct dobj_object *objects,
-                       unsigned long count)
+                       p10_ulong count)
 {
-    unsigned long index_count;
-    unsigned long index_words;
-    unsigned long member_base;
-    unsigned long member_off;
-    unsigned long last_indexed;
-    unsigned long i, j;
+    p10_ulong index_count;
+    p10_ulong index_words;
+    p10_ulong member_base;
+    p10_ulong member_off;
+    p10_ulong last_indexed;
+    p10_ulong i, j;
     struct dobj_word h;
 
-    last_indexed = 0UL;
-    index_count = 0UL;
-    index_words = 0UL;
-    for (i = 0UL; i < count; i++) {
-        for (j = 0UL; j < objects[i].symbol_count; j++) {
+    last_indexed = 0ULL;
+    index_count = 0ULL;
+    index_words = 0ULL;
+    for (i = 0ULL; i < count; i++) {
+        for (j = 0ULL; j < objects[i].symbol_count; j++) {
             if (!DOBJ_SYMBOL_DEFINED(objects[i].symbols[j].kind))
                 continue;
-            last_indexed = i + 1UL;
+            last_indexed = i + 1ULL;
             index_count++;
-            index_words += 1UL + name_words((unsigned long)strlen(objects[i].symbols[j].name));
+            index_words += 1ULL + name_words((p10_ulong)strlen(objects[i].symbols[j].name));
         }
     }
     if (index_count > HALF_MASK || count > HALF_MASK)
         return -1;
     /* Check every encoded length and index offset before writing. */
-    member_off = 2UL + index_words;
-    for (i = 0UL; i < count; i++) {
-        unsigned long words = object_word_count(&objects[i]);
+    member_off = 2ULL + index_words;
+    for (i = 0ULL; i < count; i++) {
+        p10_ulong words = object_word_count(&objects[i]);
         if (words > HALF_MASK || (i < last_indexed && member_off > HALF_MASK))
             return -1;
-        member_off += 1UL + words;
+        member_off += 1ULL + words;
     }
     if (dobj_write_word(out, sixbit_word(DARC_MAGIC_TEXT)) != 0 ||
         dobj_write_word(out, dobj_word_halves(count, index_count)) != 0)
         return -1;
-    member_base = 2UL + index_words;
+    member_base = 2ULL + index_words;
     member_off = member_base;
-    for (i = 0UL; i < count; i++) {
-        for (j = 0UL; j < objects[i].symbol_count; j++) {
-            unsigned long len;
+    for (i = 0ULL; i < count; i++) {
+        for (j = 0ULL; j < objects[i].symbol_count; j++) {
+            p10_ulong len;
             if (!DOBJ_SYMBOL_DEFINED(objects[i].symbols[j].kind))
                 continue;
-            len = (unsigned long)strlen(objects[i].symbols[j].name);
+            len = (p10_ulong)strlen(objects[i].symbols[j].name);
             h = dobj_word_halves(member_off, len);
             if (dobj_write_word(out, h) != 0 ||
                 write_name(out, objects[i].symbols[j].name) != 0)
                 return -1;
         }
-        member_off += 1UL + object_word_count(&objects[i]);
+        member_off += 1ULL + object_word_count(&objects[i]);
     }
-    for (i = 0UL; i < count; i++) {
-        h = dobj_word_halves(0UL, object_word_count(&objects[i]));
+    for (i = 0ULL; i < count; i++) {
+        h = dobj_word_halves(0ULL, object_word_count(&objects[i]));
         if (dobj_write_word(out, h) != 0 || dobj_write(out, &objects[i]) != 0)
             return -1;
     }
@@ -601,12 +602,12 @@ int dobj_archive_write(FILE *out, struct dobj_object *objects,
 int dobj_archive_open(FILE *f, struct dobj_archive *ar)
 {
     struct dobj_word h0, h1;
-    unsigned long i;
-    unsigned long off, end;
-    long pos;
+    p10_ulong i;
+    p10_ulong off, end;
+    p10_long pos;
 
     memset(ar, 0, sizeof(*ar));
-    if (fseek(f, 0L, SEEK_SET) != 0 || dobj_read_word(f, &h0) != 0 ||
+    if (fseek(f, 0LL, SEEK_SET) != 0 || dobj_read_word(f, &h0) != 0 ||
         dobj_read_word(f, &h1) != 0 ||
         !word_equal(h0, sixbit_word(DARC_MAGIC_TEXT)))
         return -1;
@@ -616,34 +617,34 @@ int dobj_archive_open(FILE *f, struct dobj_archive *ar)
     ar->index = (struct dobj_archive_index *)xarray(ar->index_count, sizeof(*ar->index));
     if (ar->index_count && !ar->index)
         return -1;
-    for (i = 0UL; i < ar->index_count; i++) {
+    for (i = 0ULL; i < ar->index_count; i++) {
         struct dobj_word ih;
-        unsigned long len;
+        p10_ulong len;
         if (dobj_read_word(f, &ih) != 0) goto bad;
         ar->index[i].member_offset = ih.lh;
         len = ih.rh;
-        if (len == 0UL || read_name(f, ar->index[i].name, len) != 0)
+        if (len == 0ULL || read_name(f, ar->index[i].name, len) != 0)
             goto bad;
     }
     pos = ftell(f);
-    if (pos < 0L || pos % 8L != 0L || fseek(f, 0L, SEEK_END) != 0)
+    if (pos < 0LL || pos % 8LL != 0LL || fseek(f, 0LL, SEEK_END) != 0)
         goto bad;
-    ar->member_base = (unsigned long)(pos / 8L);
+    ar->member_base = (p10_ulong)(pos / 8LL);
     pos = ftell(f);
-    if (pos < 0L || pos % 8L != 0L)
+    if (pos < 0LL || pos % 8LL != 0LL)
         goto bad;
-    end = (unsigned long)(pos / 8L);
+    end = (p10_ulong)(pos / 8LL);
     off = ar->member_base;
     /* The member headers, not index pointers, define the framing. */
-    for (i = 0UL; i < ar->member_count; ++i) {
+    for (i = 0ULL; i < ar->member_count; ++i) {
         struct dobj_word mh;
-        if (off >= end || fseek(f, (long)(off * 8UL), SEEK_SET) != 0 ||
-            dobj_read_word(f, &mh) != 0 || mh.lh != 0UL ||
-            mh.rh < 5UL || mh.rh > end - off - 1UL)
+        if (off >= end || fseek(f, (p10_long)(off * 8ULL), SEEK_SET) != 0 ||
+            dobj_read_word(f, &mh) != 0 || mh.lh != 0ULL ||
+            mh.rh < 5ULL || mh.rh > end - off - 1ULL)
             goto bad;
-        off += 1UL + mh.rh;
+        off += 1ULL + mh.rh;
     }
-    if (off != end || (ar->member_count == 0UL && ar->index_count != 0UL))
+    if (off != end || (ar->member_count == 0ULL && ar->index_count != 0ULL))
         goto bad;
     return 0;
 bad:
@@ -655,15 +656,15 @@ void dobj_archive_close(struct dobj_archive *ar)
 {
     free(ar->index);
     ar->index = NULL;
-    ar->index_count = 0UL;
+    ar->index_count = 0ULL;
     ar->file = NULL;
 }
 
 int dobj_archive_find(const struct dobj_archive *ar, const char *name,
-                      unsigned long *member_offset)
+                      p10_ulong *member_offset)
 {
-    unsigned long i;
-    for (i = 0UL; i < ar->index_count; i++) {
+    p10_ulong i;
+    for (i = 0ULL; i < ar->index_count; i++) {
         if (strcmp(ar->index[i].name, name) == 0) {
             *member_offset = ar->index[i].member_offset;
             return 1;
@@ -673,29 +674,29 @@ int dobj_archive_find(const struct dobj_archive *ar, const char *name,
 }
 
 int dobj_archive_read_member(const struct dobj_archive *ar,
-                             unsigned long member_offset,
+                             p10_ulong member_offset,
                              struct dobj_object *obj)
 {
     struct dobj_word mh;
-    unsigned long i, off;
-    long pos;
+    p10_ulong i, off;
+    p10_long pos;
     /* Only a real member boundary may be selected by the index. */
     off = ar->member_base;
-    for (i = 0UL; i < ar->member_count && off <= member_offset; ++i) {
-        if (fseek(ar->file, (long)(off * 8UL), SEEK_SET) != 0 ||
-            dobj_read_word(ar->file, &mh) != 0 || mh.lh != 0UL || mh.rh < 5UL)
+    for (i = 0ULL; i < ar->member_count && off <= member_offset; ++i) {
+        if (fseek(ar->file, (p10_long)(off * 8ULL), SEEK_SET) != 0 ||
+            dobj_read_word(ar->file, &mh) != 0 || mh.lh != 0ULL || mh.rh < 5ULL)
             return -1;
         if (off == member_offset) {
             if (dobj_read(ar->file, obj) != 0)
                 return -1;
             pos = ftell(ar->file);
-            if (pos < 0L || (unsigned long)pos != (off + 1UL + mh.rh) * 8UL) {
+            if (pos < 0LL || (p10_ulong)pos != (off + 1ULL + mh.rh) * 8ULL) {
                 dobj_free(obj);
                 return -1;
             }
             return 0;
         }
-        off += 1UL + mh.rh;
+        off += 1ULL + mh.rh;
     }
     return -1;
 }

@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include "p10-host.h"
 
 #define WORD_MASK 0777777777777ULL
 #define HALF_MASK 0777777U
@@ -164,7 +165,7 @@ static void put64(FILE *f, unsigned long long v)
 static void write_sector(FILE *f, unsigned sector, unsigned long long *words)
 {
         unsigned i;
-        if (fseek(f, (long)sector * SECTOR_WORDS * 8L, SEEK_SET) != 0) {
+        if (fseek(f, (p10_long)sector * SECTOR_WORDS * 8LL, SEEK_SET) != 0) {
                 perror("mkdsk: seek");
                 exit(1);
         }
@@ -388,9 +389,9 @@ int main(int argc, char **argv)
 
         for (i = 1; i < argc; i++) {
                 if (strcmp(argv[i], "-n") == 0 && i + 1 < argc)
-                        n = (unsigned)strtoul(argv[++i], NULL, 0);
+                        n = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "-M") == 0 && i + 1 < argc)
-                        member_mask = (unsigned)strtoul(argv[++i], NULL, 0);
+                        member_mask = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "-m") == 0 && i + 1 < argc)
                         mode = argv[++i];
                 else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc)
@@ -400,13 +401,13 @@ int main(int argc, char **argv)
                 else if (strcmp(argv[i], "--d6fs-layout") == 0)
                         d6fs_layout = 1;
                 else if (strcmp(argv[i], "--logstore-blocks") == 0 && i + 1 < argc)
-                        logstore_blocks = (unsigned)strtoul(argv[++i], NULL, 0);
+                        logstore_blocks = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "--badmap-blocks") == 0 && i + 1 < argc)
-                        badmap_blocks = (unsigned)strtoul(argv[++i], NULL, 0);
+                        badmap_blocks = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "--spare-blocks") == 0 && i + 1 < argc)
-                        spare_blocks = (unsigned)strtoul(argv[++i], NULL, 0);
+                        spare_blocks = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "--swap-tail-blocks") == 0 && i + 1 < argc)
-                        swap_tail_blocks = (unsigned)strtoul(argv[++i], NULL, 0);
+                        swap_tail_blocks = (unsigned)strtoull(argv[++i], NULL, 0);
                 else if (strcmp(argv[i], "--member-sectors") == 0 && i + 1 < argc)
                         member_sectors_arg = argv[++i];
                 else
@@ -435,12 +436,12 @@ int main(int argc, char **argv)
 
                 for (u = 0; u < n; ++u) {
                         char *end;
-                        unsigned long v;
+                        p10_ulong v;
 
                         if (*q == '\0')
                                 usage();
-                        v = strtoul(q, &end, 0);
-                        if (end == q || v == 0UL || v > MAX_SECTORS ||
+                        v = strtoull(q, &end, 0);
+                        if (end == q || v == 0ULL || v > MAX_SECTORS ||
                             (u + 1U < n && *end != ',') ||
                             (u + 1U == n && *end != '\0'))
                                 usage();
@@ -501,8 +502,8 @@ int main(int argc, char **argv)
                         perror(path);
                         return 1;
                 }
-                if (fseek(files[u], (long)members[u].sectors *
-                    SECTOR_WORDS * 8L - 1L,
+                if (fseek(files[u], (p10_long)members[u].sectors *
+                    SECTOR_WORDS * 8LL - 1LL,
                     SEEK_SET) != 0 || fputc(0, files[u]) == EOF) {
                         perror(path);
                         return 1;

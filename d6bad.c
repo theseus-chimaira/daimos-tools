@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 struct bad_source {
         unsigned member;
@@ -21,7 +22,7 @@ static void die(const char *msg)
 static int parse_source(const char *s, struct bad_source *r)
 {
         char *copy, *p, *q, *end;
-        unsigned long a, b, c;
+        p10_ulong a, b, c;
 
         copy = malloc(strlen(s) + 1U);
         if (copy == NULL)
@@ -36,19 +37,19 @@ static int parse_source(const char *s, struct bad_source *r)
         q = strchr(p, ':');
         if (q != NULL)
                 *q++ = '\0';
-        a = strtoul(copy, &end, 0);
+        a = strtoull(copy, &end, 0);
         if (*end != '\0') {
                 free(copy);
                 return -1;
         }
-        b = strtoul(p, &end, 0);
+        b = strtoull(p, &end, 0);
         if (*end != '\0') {
                 free(copy);
                 return -1;
         }
         c = 1U;
         if (q != NULL) {
-                c = strtoul(q, &end, 0);
+                c = strtoull(q, &end, 0);
                 if (*end != '\0') {
                         free(copy);
                         return -1;
@@ -192,7 +193,7 @@ int main(int argc, char **argv)
 
         for (a = 1; a < (unsigned)argc; ++a) {
                 if (strcmp(argv[a], "-n") == 0 && a + 1U < (unsigned)argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1U < (unsigned)argc)
                         dir = argv[++a];
                 else if (strcmp(argv[a], "--list") == 0)

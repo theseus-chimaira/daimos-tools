@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define LOGSTORE_RECORD_MAGIC   0546362454321ULL /* SIXBIT /LSREC1/ */
 #define LOGSTORE_STATE_MAGIC    0546363644121ULL /* SIXBIT /LSSTA1/ */
@@ -345,7 +346,7 @@ int main(int argc, char **argv)
         memset(payload, 0, sizeof(payload));
         for (a = 1; a < argc; ++a) {
                 if (strcmp(argv[a], "-n") == 0 && a + 1 < argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
                 else if (strcmp(argv[a], "--init") == 0)
@@ -355,9 +356,9 @@ int main(int argc, char **argv)
                 else if (strcmp(argv[a], "--append") == 0)
                         append = 1;
                 else if (strcmp(argv[a], "-s") == 0 && a + 1 < argc)
-                        severity = (unsigned)strtoul(argv[++a], NULL, 0);
+                        severity = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-S") == 0 && a + 1 < argc)
-                        source = (unsigned)strtoul(argv[++a], NULL, 0);
+                        source = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-t") == 0 && a + 1 < argc)
                         timestamp = strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-p") == 0 && a + 1 < argc) {

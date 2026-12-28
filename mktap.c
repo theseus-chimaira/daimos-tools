@@ -4,19 +4,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define WORD_MASK 0777777777777ULL
 #define MTC_RECORD_BYTES 32766U
 
 static void
-put32(FILE *f, unsigned long v)
+put32(FILE *f, p10_ulong v)
 {
         unsigned char b[4];
 
-        b[0] = (unsigned char)(v & 0xffUL);
-        b[1] = (unsigned char)((v >> 8) & 0xffUL);
-        b[2] = (unsigned char)((v >> 16) & 0xffUL);
-        b[3] = (unsigned char)((v >> 24) & 0xffUL);
+        b[0] = (unsigned char)(v & 0xffULL);
+        b[1] = (unsigned char)((v >> 8) & 0xffULL);
+        b[2] = (unsigned char)((v >> 16) & 0xffULL);
+        b[3] = (unsigned char)((v >> 24) & 0xffULL);
         if (fwrite(b, 1, 4, f) != 4) {
                 perror("mktap: write");
                 exit(1);
@@ -46,12 +47,12 @@ write_record(FILE *out, const unsigned char *data, size_t used)
 {
         if (used == 0U)
                 return 0;
-        put32(out, (unsigned long)used);
+        put32(out, (p10_ulong)used);
         if (fwrite(data, 1, used, out) != used)
                 return -1;
         if ((used & 1U) != 0U && fputc(0, out) == EOF)
                 return -1;
-        put32(out, (unsigned long)used);
+        put32(out, (p10_ulong)used);
         return 0;
 }
 

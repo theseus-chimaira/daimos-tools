@@ -3,8 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
-#define HALF_MASK 0777777UL
+#define HALF_MASK 0777777ULL
 
 struct opcode_name {
     unsigned int op;
@@ -52,7 +53,7 @@ static const char *section_name(int sec)
 
 static void print_word(struct dobj_word w)
 {
-    printf("%06lo,,%06lo", w.lh & HALF_MASK, w.rh & HALF_MASK);
+    printf("%06llo,,%06llo", w.lh & HALF_MASK, w.rh & HALF_MASK);
 }
 
 static struct dobj_word sixbit_word(const char *s)
@@ -66,8 +67,8 @@ static struct dobj_word sixbit_word(const char *s)
         unsigned int c = s[i] == '\0' ? ' ' : (unsigned int)(unsigned char)s[i];
         v = (v << 6) | ((c - 040U) & 077U);
     }
-    w.lh = (unsigned long)((v >> 18) & HALF_MASK);
-    w.rh = (unsigned long)(v & HALF_MASK);
+    w.lh = (p10_ulong)((v >> 18) & HALF_MASK);
+    w.rh = (p10_ulong)(v & HALF_MASK);
     return w;
 }
 
@@ -76,23 +77,23 @@ static int word_equal(struct dobj_word a, struct dobj_word b)
     return a.lh == b.lh && a.rh == b.rh;
 }
 
-static void disassemble_word(unsigned long addr, struct dobj_word w)
+static void disassemble_word(p10_ulong addr, struct dobj_word w)
 {
     unsigned int op;
     unsigned int ac;
     unsigned int ind;
     unsigned int xr;
-    unsigned long y;
+    p10_ulong y;
     const char *name;
 
-    op = (unsigned int)((w.lh >> 9) & 0777UL);
-    ac = (unsigned int)((w.lh >> 5) & 017UL);
-    ind = (unsigned int)((w.lh >> 4) & 01UL);
-    xr = (unsigned int)(w.lh & 017UL);
+    op = (unsigned int)((w.lh >> 9) & 0777ULL);
+    ac = (unsigned int)((w.lh >> 5) & 017ULL);
+    ind = (unsigned int)((w.lh >> 4) & 01ULL);
+    xr = (unsigned int)(w.lh & 017ULL);
     y = w.rh & HALF_MASK;
     name = opcode_name(op);
 
-    printf("%06lo:  ", addr & HALF_MASK);
+    printf("%06llo:  ", addr & HALF_MASK);
     print_word(w);
     printf("  ");
     if (name != NULL)
@@ -102,7 +103,7 @@ static void disassemble_word(unsigned long addr, struct dobj_word w)
     printf(" %o,", ac);
     if (ind != 0U)
         putchar('@');
-    printf("%06lo", y);
+    printf("%06llo", y);
     if (xr != 0U)
         printf("(%o)", xr);
     putchar('\n');
@@ -110,29 +111,29 @@ static void disassemble_word(unsigned long addr, struct dobj_word w)
 
 static void dump_header(const struct dobj_object *obj)
 {
-    printf("sections: text=%lu data=%lu bss=%lu symbols=%lu relocs=%lu\n",
+    printf("sections: text=%llu data=%llu bss=%llu symbols=%llu relocs=%llu\n",
            obj->text_words, obj->data_words, obj->bss_words,
            obj->symbol_count, obj->reloc_count);
     if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED)
         printf("integer ABI: %d\n", obj->integer_abi);
-    if (obj->data_words >= 3UL &&
+    if (obj->data_words >= 3ULL &&
         word_equal(obj->data[0], sixbit_word("MRES1 "))) {
-        unsigned long initialized = obj->data[1].lh & HALF_MASK;
-        unsigned long bss = obj->data[1].rh & HALF_MASK;
-        printf("mres: initialized=%lu bss=%lu resident=%lu\n",
+        p10_ulong initialized = obj->data[1].lh & HALF_MASK;
+        p10_ulong bss = obj->data[1].rh & HALF_MASK;
+        printf("mres: initialized=%llu bss=%llu resident=%llu\n",
                initialized, bss, initialized + bss);
     }
 }
 
 static void dump_symbols(const struct dobj_object *obj)
 {
-    unsigned long i;
+    p10_ulong i;
 
     printf("\nSYMBOL TABLE:\n");
-    for (i = 0UL; i < obj->symbol_count; i++) {
+    for (i = 0ULL; i < obj->symbol_count; i++) {
         const struct dobj_symbol *s;
         s = &obj->symbols[i];
-        printf("%4lu %-6s %-5s ", i + 1UL,
+        printf("%4llu %-6s %-5s ", i + 1ULL,
                s->kind == DOBJ_SYM_DEF ? "DEF" :
                s->kind == DOBJ_SYM_UNDEF ? "UNDEF" :
                s->kind == DOBJ_SYM_WEAK_DEF ? "WDEF" :
@@ -145,16 +146,16 @@ static void dump_symbols(const struct dobj_object *obj)
 
 static void dump_relocs(const struct dobj_object *obj)
 {
-    unsigned long i;
+    p10_ulong i;
 
     printf("\nRELOCATIONS:\n");
-    for (i = 0UL; i < obj->reloc_count; i++) {
+    for (i = 0ULL; i < obj->reloc_count; i++) {
         const struct dobj_reloc *r;
         r = &obj->relocs[i];
-        printf("%s+%06lo type=%d ", section_name(r->loc_sec),
+        printf("%s+%06llo type=%d ", section_name(r->loc_sec),
                r->offset & HALF_MASK, r->type);
         if (r->type == DOBJ_RELOC_WORD36 && r->target_sec != DOBJ_SEC_ABS)
-            printf("target=%s+%06lo", section_name(r->target_sec), r->symbol);
+            printf("target=%s+%06llo", section_name(r->target_sec), r->symbol);
         else if (r->type == DOBJ_RELOC_LOCAL_RH18 ||
             r->type == DOBJ_RELOC_LOCAL_LH18 ||
             r->type == DOBJ_RELOC_LOCAL_ADDR30)
@@ -163,10 +164,10 @@ static void dump_relocs(const struct dobj_object *obj)
                   r->type == DOBJ_RELOC_SYMBOL_LH18 ||
                   r->type == DOBJ_RELOC_SYMBOL_ADDR30 ||
                   r->type == DOBJ_RELOC_WORD36) &&
-                 r->symbol > 0UL && r->symbol <= obj->symbol_count)
-            printf("symbol=%s", obj->symbols[r->symbol - 1UL].name);
+                 r->symbol > 0ULL && r->symbol <= obj->symbol_count)
+            printf("symbol=%s", obj->symbols[r->symbol - 1ULL].name);
         else
-            printf("symbol=%lu", r->symbol);
+            printf("symbol=%llu", r->symbol);
         printf(" addend=");
         print_word(r->addend);
         putchar('\n');
@@ -175,10 +176,10 @@ static void dump_relocs(const struct dobj_object *obj)
 
 static void dump_disassembly(const struct dobj_object *obj)
 {
-    unsigned long i;
+    p10_ulong i;
 
     printf("\nDisassembly of section .text:\n");
-    for (i = 0UL; i < obj->text_words; i++)
+    for (i = 0ULL; i < obj->text_words; i++)
         disassemble_word(i, obj->text[i]);
 }
 
@@ -241,7 +242,7 @@ int main(int argc, char **argv)
         perror(path);
         return 1;
     }
-    if (!dobj_is_object(f) || fseek(f, 0L, SEEK_SET) != 0 ||
+    if (!dobj_is_object(f) || fseek(f, 0LL, SEEK_SET) != 0 ||
         dobj_read(f, &obj) != 0) {
         fprintf(stderr, "%s: not a DOBJ1 object\n", path);
         fclose(f);

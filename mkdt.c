@@ -4,17 +4,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define WORD_MASK 0777777777777ULL
 
-static void put32(FILE *f, unsigned long v)
+static void put32(FILE *f, p10_ulong v)
 {
         unsigned char b[4];
 
-        b[0] = (unsigned char)(v & 0xffUL);
-        b[1] = (unsigned char)((v >> 8) & 0xffUL);
-        b[2] = (unsigned char)((v >> 16) & 0xffUL);
-        b[3] = (unsigned char)((v >> 24) & 0xffUL);
+        b[0] = (unsigned char)(v & 0xffULL);
+        b[1] = (unsigned char)((v >> 8) & 0xffULL);
+        b[2] = (unsigned char)((v >> 16) & 0xffULL);
+        b[3] = (unsigned char)((v >> 24) & 0xffULL);
         if (fwrite(b, 1, sizeof(b), f) != sizeof(b)) {
                 perror("mkdt: write");
                 exit(1);
@@ -97,8 +98,8 @@ int main(int argc, char **argv)
                         fclose(in);
                         return 1;
                 }
-                put32(out, (w >> 18) & 0777777UL);
-                put32(out, w & 0777777UL);
+                put32(out, (w >> 18) & 0777777ULL);
+                put32(out, w & 0777777ULL);
                 words++;
         }
         while ((words & 0177U) != 0) {

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define MANIFEST_LINE_MAX 1024
 #define PATH_MAX_LOCAL 102U
@@ -46,10 +47,10 @@ static int
 parse_octal_word(const char *text, uint64_t *value)
 {
         char *end;
-        unsigned long v;
+        p10_ulong v;
 
         errno = 0;
-        v = strtoul(text, &end, 8);
+        v = strtoull(text, &end, 8);
         if (errno != 0 || end == text || *end != '\0' ||
             (v & ~TSFS_WORD_MASK) != 0)
                 return -1;
@@ -123,12 +124,12 @@ parse_uint_limited(const char *text, int base, unsigned int limit,
     unsigned int *value)
 {
         char *end;
-        unsigned long v;
+        p10_ulong v;
 
         if (text == NULL || *text == '\0')
                 return -1;
         errno = 0;
-        v = strtoul(text, &end, base);
+        v = strtoull(text, &end, base);
         if (errno != 0 || end == text || *end != '\0' || v > limit)
                 return -1;
         *value = (unsigned int)v;
@@ -170,7 +171,7 @@ static int
 source_word_count(const char *path, unsigned int *wordsp)
 {
         FILE *fp;
-        long size;
+        p10_long size;
 
         *wordsp = 0U;
         if (path == NULL || path[0] == '\0')
@@ -178,7 +179,7 @@ source_word_count(const char *path, unsigned int *wordsp)
         fp = fopen(path, "rb");
         if (fp == NULL)
                 return -1;
-        if (fseek(fp, 0L, SEEK_END) != 0) {
+        if (fseek(fp, 0LL, SEEK_END) != 0) {
                 fclose(fp);
                 return -1;
         }
@@ -189,10 +190,10 @@ source_word_count(const char *path, unsigned int *wordsp)
         }
         if (fclose(fp) != 0)
                 return -1;
-        if ((size & 7L) != 0L ||
-            (unsigned long)size / 8UL > (unsigned long)TSFS_HALF_MASK)
+        if ((size & 7LL) != 0LL ||
+            (p10_ulong)size / 8ULL > (p10_ulong)TSFS_HALF_MASK)
                 return -1;
-        *wordsp = (unsigned int)((unsigned long)size / 8UL);
+        *wordsp = (unsigned int)((p10_ulong)size / 8ULL);
         return 0;
 }
 
@@ -732,10 +733,10 @@ main(int argc, char **argv)
         for (i = 1U; i < (unsigned int)argc; ++i) {
                 if (strcmp(argv[i], "-n") == 0 && i + 1U < (unsigned int)argc) {
                         char *end;
-                        unsigned long v;
+                        p10_ulong v;
 
                         errno = 0;
-                        v = strtoul(argv[++i], &end, 0);
+                        v = strtoull(argv[++i], &end, 0);
                         if (errno != 0 || *end != '\0' || v == 0 ||
                             v > TSFS_MAX_MEMBERS)
                                 usage();

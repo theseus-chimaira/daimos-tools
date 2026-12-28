@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809LL
 
 #include <errno.h>
 #include <fcntl.h>
@@ -11,6 +11,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 #define PATH_CAP 4096
 
@@ -52,8 +53,8 @@ write_atomic(const char *dir, const char *name, const char *text)
         char tmp[PATH_CAP];
         char dst[PATH_CAP];
 
-        if (snprintf(tmp, sizeof(tmp), "%s/.%s.tmp-%ld", dir, name,
-            (long)getpid()) >= (int)sizeof(tmp) ||
+        if (snprintf(tmp, sizeof(tmp), "%s/.%s.tmp-%lld", dir, name,
+            (p10_long)getpid()) >= (int)sizeof(tmp) ||
             snprintf(dst, sizeof(dst), "%s/%s", dir, name) >=
             (int)sizeof(dst)) {
                 errno = ENAMETOOLONG;
@@ -119,7 +120,7 @@ read_line(const char *path, char *buf, size_t cap)
 }
 
 static int
-pid_alive(long pid)
+pid_alive(p10_long pid)
 {
         if (pid <= 0)
                 return 0;
@@ -213,7 +214,7 @@ supervise(const char *dir, char **argv)
         if (logfd > STDERR_FILENO)
                 (void)close(logfd);
 
-        snprintf(buf, sizeof(buf), "%ld\n", (long)getpid());
+        snprintf(buf, sizeof(buf), "%lld\n", (p10_long)getpid());
         (void)write_atomic(dir, "supervisor.pid", buf);
         format_time(when, sizeof(when), time(NULL));
         snprintf(buf, sizeof(buf), "%s\n", when);
@@ -232,7 +233,7 @@ supervise(const char *dir, char **argv)
                 perror("execvp");
                 _exit(127);
         }
-        snprintf(buf, sizeof(buf), "%ld\n", (long)child);
+        snprintf(buf, sizeof(buf), "%lld\n", (p10_long)child);
         (void)write_atomic(dir, "child.pid", buf);
 
         do {
@@ -303,7 +304,7 @@ cmd_status(const char *dir)
         char path[PATH_CAP];
         char state[64];
         char pidbuf[64];
-        long pid;
+        p10_long pid;
 
         if (snprintf(path, sizeof(path), "%s/state", dir) >= (int)sizeof(path) ||
             read_line(path, state, sizeof(state)) != 0) {
@@ -313,16 +314,16 @@ cmd_status(const char *dir)
         printf("run_dir=%s\nstate=%s\n", dir, state);
         if (snprintf(path, sizeof(path), "%s/supervisor.pid", dir) <
             (int)sizeof(path) && read_line(path, pidbuf, sizeof(pidbuf)) == 0) {
-                pid = strtol(pidbuf, NULL, 10);
-                printf("supervisor_pid=%ld\nsupervisor_alive=%s\n", pid,
+                pid = strtoll(pidbuf, NULL, 10);
+                printf("supervisor_pid=%lld\nsupervisor_alive=%s\n", pid,
                     pid_alive(pid) ? "yes" : "no");
                 if (strcmp(state, "RUNNING") == 0 && !pid_alive(pid))
                         printf("effective_state=LOST\n");
         }
         if (snprintf(path, sizeof(path), "%s/child.pid", dir) <
             (int)sizeof(path) && read_line(path, pidbuf, sizeof(pidbuf)) == 0) {
-                pid = strtol(pidbuf, NULL, 10);
-                printf("child_pid=%ld\nchild_alive=%s\n", pid,
+                pid = strtoll(pidbuf, NULL, 10);
+                printf("child_pid=%lld\nchild_alive=%s\n", pid,
                     pid_alive(pid) ? "yes" : "no");
         }
         if (snprintf(path, sizeof(path), "%s/exit-code", dir) <

@@ -7,8 +7,15 @@
  * These macros are ordinary C integer constant expressions and are therefore
  * usable both by PDP-10 target code and by host-side tools/tests.
  */
+/* Word type for the packed results: the native unsigned long on the PDP-10
+ * (KCC and GCC define __pdp10__), at least 64 bits on 32- and 64-bit hosts. */
+#ifdef __pdp10__
+#define PDP10_SIXBIT_WORD unsigned long
+#else
+#define PDP10_SIXBIT_WORD unsigned long long
+#endif
 #define PDP10_SIXCHAR(ch) \
-        ((unsigned long)(((unsigned int)(ch) - 040U) & 077U))
+        ((PDP10_SIXBIT_WORD)(((unsigned int)(ch) - 040U) & 077U))
 #define PDP10_SIX3(a,b,c) \
         ((PDP10_SIXCHAR(a) << 12) | (PDP10_SIXCHAR(b) << 6) | \
         PDP10_SIXCHAR(c))

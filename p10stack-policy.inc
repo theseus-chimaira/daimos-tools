@@ -7,20 +7,20 @@
 #include <stdio.h>
 #include <stdint.h>
 
-#define STACK_ORIGIN 020UL
-#define STACK_HALF 0777777UL
+#define STACK_ORIGIN 020ULL
+#define STACK_HALF 0777777ULL
 #define STACK_SP 017U
 #define STACK_MAX_STACK 1024
 #define STACK_RET_REG 6U
 #define STACK_RET_ROOT (-2)
 #define STACK_RET_AC6 (-1)
-#define STACK_PRED_NONE (-3L)
-#define STACK_PRED_ENTRY (-2L)
-#define STACK_PRED_MULTI (-1L)
+#define STACK_PRED_NONE (-3LL)
+#define STACK_PRED_ENTRY (-2LL)
+#define STACK_PRED_MULTI (-1LL)
 
 struct stack_insn {
     unsigned int op, ac, indirect, index;
-    unsigned long y;
+    p10_ulong y;
 };
 struct stack_summary {
     unsigned short peak;
@@ -32,71 +32,71 @@ struct stack_coordinate {
 };
 struct stack_policy {
     const struct dobj_word *image, *relmap;
-    unsigned long size, text, entry;
+    p10_ulong size, text, entry;
     struct stack_summary *summaries;
-    long *pred;
+    p10_long *pred;
     unsigned char *blt;
     unsigned int active;
 };
 struct stack_walk {
     struct stack_coordinate *coords;
-    unsigned long *pending;
-    unsigned long count;
+    p10_ulong *pending;
+    p10_ulong count;
     int peak, returns;
 };
 
-static int stack_fail(unsigned long pc, const char *why)
+static int stack_fail(p10_ulong pc, const char *why)
 {
-    fprintf(stderr,"stack Policy: %06lo: %s\n",pc,why);
+    fprintf(stderr,"stack Policy: %06llo: %s\n",pc,why);
     return -1;
 }
-static int stack_in_text(const struct stack_policy *p, unsigned long pc)
+static int stack_in_text(const struct stack_policy *p, p10_ulong pc)
 {
     return pc >= STACK_ORIGIN && pc - STACK_ORIGIN < p->text;
 }
-static struct stack_insn stack_decode(const struct stack_policy *p, unsigned long pc)
+static struct stack_insn stack_decode(const struct stack_policy *p, p10_ulong pc)
 {
     struct dobj_word w = p->image[pc-STACK_ORIGIN];
     struct stack_insn v;
     v.op = (unsigned int)(w.lh >> 9);
-    v.ac = (unsigned int)((w.lh >> 5) & 017UL);
-    v.indirect = (unsigned int)((w.lh >> 4) & 1UL);
-    v.index = (unsigned int)(w.lh & 017UL);
+    v.ac = (unsigned int)((w.lh >> 5) & 017ULL);
+    v.indirect = (unsigned int)((w.lh >> 4) & 1ULL);
+    v.index = (unsigned int)(w.lh & 017ULL);
     v.y = w.rh;
     return v;
 }
 static int stack_match(struct stack_insn v, unsigned int op, unsigned int ac,
-    unsigned int x, unsigned long y)
+    unsigned int x, p10_ulong y)
 {
     return v.op == op && v.ac == ac && !v.indirect &&
         v.index == x && v.y == y;
 }
-static int stack_signed_half(unsigned long n)
+static int stack_signed_half(p10_ulong n)
 {
-    return n & 0400000UL ? (int)((long)n - 01000000L) : (int)n;
+    return n & 0400000ULL ? (int)((p10_long)n - 01000000LL) : (int)n;
 }
-static int stack_relocated(const struct stack_policy *p, unsigned long pc)
+static int stack_relocated(const struct stack_policy *p, p10_ulong pc)
 {
-    unsigned long n = pc - STACK_ORIGIN, bit = n % 36UL;
-    struct dobj_word w = p->relmap[n / 36UL];
-    return bit < 18UL ? !!(w.lh & (1UL << (17UL-bit))) :
-        !!(w.rh & (1UL << (35UL-bit)));
+    p10_ulong n = pc - STACK_ORIGIN, bit = n % 36ULL;
+    struct dobj_word w = p->relmap[n / 36ULL];
+    return bit < 18ULL ? !!(w.lh & (1ULL << (17ULL-bit))) :
+        !!(w.rh & (1ULL << (35ULL-bit)));
 }
-static int stack_stack_constant(const struct stack_policy *p, unsigned long pc,
+static int stack_stack_constant(const struct stack_policy *p, p10_ulong pc,
     struct stack_insn v, int *n)
 {
     struct dobj_word w;
     if (v.indirect || v.index || !stack_in_text(p,v.y) || stack_relocated(p,v.y))
         return stack_fail(pc,"dynamic/relocated stack adjustment");
     w = p->image[v.y-STACK_ORIGIN];
-    if (w.lh != w.rh || w.rh == 0UL || w.rh > STACK_MAX_STACK)
+    if (w.lh != w.rh || w.rh == 0ULL || w.rh > STACK_MAX_STACK)
         return stack_fail(pc,"not a bounded equal-half stack adjustment");
     *n = (int)w.rh;
     return 0;
 }
 /* The two native save/restore BLT setup words must dominate the BLT.
  * A global predecessor check after traversal rejects alternate entry. */
-static int stack_stack_blt(struct stack_policy *p, unsigned long pc,
+static int stack_stack_blt(struct stack_policy *p, p10_ulong pc,
     int depth, int ret, struct stack_insn v)
 {
     struct stack_insn a,b;
@@ -128,7 +128,7 @@ static int stack_skip_condition(unsigned int op)
         (op&0770U)==0350 || (op&0770U)==0370) return (int)(op&7U);
     return 0;
 }
-static int stack_ordinary(const struct stack_policy *p,unsigned long pc,int depth,
+static int stack_ordinary(const struct stack_policy *p,p10_ulong pc,int depth,
     int ret,struct stack_insn v)
 {
     unsigned int op=v.op;
@@ -159,15 +159,15 @@ static int stack_ordinary(const struct stack_policy *p,unsigned long pc,int dept
         (op>=0400 && op<=0677)) return 0;
     return stack_fail(pc,"unsupported instruction");
 }
-static void stack_predecessor(struct stack_policy *p,unsigned long dst,long src)
+static void stack_predecessor(struct stack_policy *p,p10_ulong dst,p10_long src)
 {
-    long *prev=&p->pred[dst-STACK_ORIGIN];
+    p10_long *prev=&p->pred[dst-STACK_ORIGIN];
     if (*prev==STACK_PRED_NONE) *prev=src;
     else if (*prev!=src) *prev=STACK_PRED_MULTI;
 }
 /* Each instruction is queued once per function summary. Equal-height
  * loops terminate; any incompatible merge fails before publication. */
-static int stack_edge(struct stack_policy *p,struct stack_walk *w,long src,unsigned long dst,
+static int stack_edge(struct stack_policy *p,struct stack_walk *w,p10_long src,p10_ulong dst,
     int depth,int ret)
 {
     struct stack_coordinate *c;
@@ -183,13 +183,13 @@ static int stack_edge(struct stack_policy *p,struct stack_walk *w,long src,unsig
     w->pending[w->count++]=dst;
     return 0;
 }
-static int stack_bound_peak(struct stack_walk *w,unsigned long pc,int n)
+static int stack_bound_peak(struct stack_walk *w,p10_ulong pc,int n)
 {
     if (n>STACK_MAX_STACK) return stack_fail(pc,"stack bound exceeds supported DXR limit");
     if (n>w->peak) w->peak=n;
     return 0;
 }
-static int stack_summarize(struct stack_policy *p,unsigned long entry)
+static int stack_summarize(struct stack_policy *p,p10_ulong entry)
 {
     struct stack_summary *s;
     struct stack_walk w;
@@ -206,7 +206,7 @@ static int stack_summarize(struct stack_policy *p,unsigned long entry)
     if (!w.coords || !w.pending) { stack_fail(entry,"out of memory"); goto done; }
     if (stack_edge(p,&w,STACK_PRED_ENTRY,entry,0,entry==p->entry?STACK_RET_ROOT:0)) goto done;
     while (w.count) {
-        unsigned long pc=w.pending[--w.count];
+        p10_ulong pc=w.pending[--w.count];
         struct stack_coordinate c=w.coords[pc-STACK_ORIGIN];
         struct stack_insn v=stack_decode(p,pc);
         unsigned int op=v.op;
@@ -231,7 +231,7 @@ static int stack_summarize(struct stack_policy *p,unsigned long entry)
             if (stack_summarize(p,v.y)) goto done;
             callee=&p->summaries[v.y-STACK_ORIGIN];
             if (stack_bound_peak(&w,pc,depth+1+callee->peak)) goto done;
-            if (callee->returns && stack_edge(p,&w,(long)pc,pc+1,depth,ret)) goto done;
+            if (callee->returns && stack_edge(p,&w,(p10_long)pc,pc+1,depth,ret)) goto done;
             continue;
         }
         if (op==0263) {
@@ -267,22 +267,22 @@ static int stack_summarize(struct stack_policy *p,unsigned long entry)
         } else if (op==0254) {
             if (v.ac==4) continue;
             if (v.ac || v.indirect || v.index) { stack_fail(pc,"computed or nonstandard JRST"); goto done; }
-            if (stack_edge(p,&w,(long)pc,v.y,depth,ret)) goto done;
+            if (stack_edge(p,&w,(p10_long)pc,v.y,depth,ret)) goto done;
             continue;
         } else if ((op&0770U)==0320 || (op&0770U)==0340 ||
                    (op&0770U)==0360 || op==0252 || op==0253) {
             if (v.ac==STACK_SP || v.indirect || v.index) { stack_fail(pc,"computed or SP-modifying jump"); goto done; }
             cond=(op==0252 || op==0253)?1:(int)(op&7U);
-            if (cond && stack_edge(p,&w,(long)pc,v.y,depth,ret)) goto done;
-            if (cond!=4 && stack_edge(p,&w,(long)pc,pc+1,depth,ret)) goto done;
+            if (cond && stack_edge(p,&w,(p10_long)pc,v.y,depth,ret)) goto done;
+            if (cond!=4 && stack_edge(p,&w,(p10_long)pc,pc+1,depth,ret)) goto done;
             continue;
         } else if (stack_ordinary(p,pc,depth,ret,v)) goto done;
         floor=ret==STACK_RET_AC6?-1:(ret==STACK_RET_ROOT?0:ret);
         if (depth<floor) { stack_fail(pc,"stack underflow / discarded return address"); goto done; }
         if (stack_bound_peak(&w,pc,depth)) goto done;
         cond=stack_skip_condition(op);
-        if (cond!=4 && stack_edge(p,&w,(long)pc,pc+1,depth,ret)) goto done;
-        if (cond && stack_edge(p,&w,(long)pc,pc+2,depth,ret)) goto done;
+        if (cond!=4 && stack_edge(p,&w,(p10_long)pc,pc+1,depth,ret)) goto done;
+        if (cond && stack_edge(p,&w,(p10_long)pc,pc+2,depth,ret)) goto done;
     }
     s->peak=(unsigned short)w.peak; s->returns=(unsigned char)w.returns;
     s->state=2; rc=0;
@@ -291,11 +291,11 @@ done:
     return rc;
 }
 static int p10stack_bound(const struct dobj_word *image,
-    const struct dobj_word *relmap,unsigned long image_words,
-    unsigned long text_words,unsigned long entry_offset,unsigned long *stack_words)
+    const struct dobj_word *relmap,p10_ulong image_words,
+    p10_ulong text_words,p10_ulong entry_offset,p10_ulong *stack_words)
 {
     struct stack_policy p;
-    unsigned long i;
+    p10_ulong i;
     int rc=-1;
     if (!image || !relmap || !stack_words || !text_words ||
         text_words>image_words || image_words>STACK_HALF+1-STACK_ORIGIN || entry_offset>=text_words)
@@ -309,8 +309,8 @@ static int p10stack_bound(const struct dobj_word *image,
     for (i=0;i<text_words;++i) p.pred[i]=STACK_PRED_NONE;
     if (stack_summarize(&p,p.entry)) goto done;
     for (i=0;i<text_words;++i)
-        if (p.blt[i] && (i<2 || p.pred[i]!=(long)(STACK_ORIGIN+i-1) ||
-                         p.pred[i-1]!=(long)(STACK_ORIGIN+i-2))) {
+        if (p.blt[i] && (i<2 || p.pred[i]!=(p10_long)(STACK_ORIGIN+i-1) ||
+                         p.pred[i-1]!=(p10_long)(STACK_ORIGIN+i-2))) {
             stack_fail(STACK_ORIGIN+i,"alternate entry bypasses BLT setup"); goto done;
         }
     *stack_words=p.summaries[entry_offset].peak;

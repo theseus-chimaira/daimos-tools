@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define WORD_MASK               0777777777777ULL
 #define HALF_MASK               0777777U
@@ -157,7 +158,7 @@ static int read_phys(struct member *m, unsigned sector, uint64_t block[BLOCK_WOR
         unsigned char raw[8];
         unsigned i;
 
-        if (fseek(m->fp, (long)sector * BLOCK_WORDS * 8L, SEEK_SET) != 0)
+        if (fseek(m->fp, (p10_long)sector * BLOCK_WORDS * 8LL, SEEK_SET) != 0)
                 return -1;
         for (i = 0U; i < BLOCK_WORDS; ++i) {
                 if (fread(raw, 1U, 8U, m->fp) != 8U)
@@ -172,7 +173,7 @@ static int write_phys(struct member *m, unsigned sector,
 {
         unsigned i;
 
-        if (fseek(m->fp, (long)sector * BLOCK_WORDS * 8L, SEEK_SET) != 0)
+        if (fseek(m->fp, (p10_long)sector * BLOCK_WORDS * 8LL, SEEK_SET) != 0)
                 return -1;
         for (i = 0U; i < BLOCK_WORDS; ++i)
                 put64le(m->fp, mask36(block[i]));
@@ -338,7 +339,7 @@ static unsigned ensure_path_dirs(char *path, char **leafp)
 static uint64_t *load_dxr(const char *path, unsigned *wordsp)
 {
         FILE *fp;
-        long size;
+        p10_long size;
         unsigned char raw[8];
         uint64_t *words;
         unsigned n, i, image, reloc, flags;
@@ -347,15 +348,15 @@ static uint64_t *load_dxr(const char *path, unsigned *wordsp)
         fp = fopen(path, "rb");
         if (fp == NULL)
                 die_path(path);
-        if (fseek(fp, 0L, SEEK_END) != 0)
+        if (fseek(fp, 0LL, SEEK_END) != 0)
                 die_path(path);
         size = ftell(fp);
         if (size < 0)
                 die_path(path);
         rewind(fp);
-        if (size < 16L || (size % 8L) != 0L)
+        if (size < 16LL || (size % 8LL) != 0LL)
                 die("DXR file has invalid container length");
-        n = (unsigned)(size / 8L);
+        n = (unsigned)(size / 8LL);
         words = calloc(n, sizeof(*words));
         if (words == NULL)
                 die("out of memory");
@@ -393,7 +394,7 @@ static uint64_t *load_dxr(const char *path, unsigned *wordsp)
 static uint64_t *load_binwords(const char *path, unsigned *wordsp)
 {
         FILE *fp;
-        long size;
+        p10_long size;
         uint64_t *words;
         unsigned char raw[8];
         unsigned n;
@@ -402,17 +403,17 @@ static uint64_t *load_binwords(const char *path, unsigned *wordsp)
         fp = fopen(path, "rb");
         if (fp == NULL)
                 die_path(path);
-        if (fseek(fp, 0L, SEEK_END) != 0)
+        if (fseek(fp, 0LL, SEEK_END) != 0)
                 die_path(path);
         size = ftell(fp);
         if (size < 0)
                 die_path(path);
         rewind(fp);
-        if ((size % 8L) != 0L)
+        if ((size % 8LL) != 0LL)
                 die("binary word file has partial word");
-        if ((unsigned long)size / 8UL > (unsigned long)UINT_MAX)
+        if ((p10_ulong)size / 8ULL > (p10_ulong)UINT_MAX)
                 die("binary word file is too large");
-        n = (unsigned)((unsigned long)size / 8UL);
+        n = (unsigned)((p10_ulong)size / 8ULL);
         words = n == 0U ? NULL : calloc(n, sizeof(*words));
         if (n != 0U && words == NULL)
                 die("out of memory");
@@ -497,7 +498,7 @@ static void parse_file_spec(const char *spec)
         p = strchr(mode_s, ':');
         if (p == NULL) die("file spec requires PATH:HOST:MODE:ENCODING");
         *p++ = '\0'; enc = p;
-        mode = (unsigned)strtoul(mode_s, NULL, 8);
+        mode = (unsigned)strtoull(mode_s, NULL, 8);
         if (mode > 07777U)
                 die("invalid file mode");
         parent = ensure_path_dirs(path, &leaf);
@@ -536,7 +537,7 @@ static void parse_dir_spec(const char *spec)
                 die("directory spec requires PATH:MODE");
         *p++ = '\0';
         mode_s = p;
-        mode = (unsigned)strtoul(mode_s, NULL, 8);
+        mode = (unsigned)strtoull(mode_s, NULL, 8);
         if (mode > 07777U)
                 die("invalid directory mode");
         parent = ensure_path_dirs(path, &leaf);
@@ -571,7 +572,7 @@ static void parse_symlink_spec(const char *spec)
                 die("symlink spec requires PATH:TARGET:MODE");
         *p++ = '\0';
         mode_s = p;
-        mode = (unsigned)strtoul(mode_s, NULL, 8);
+        mode = (unsigned)strtoull(mode_s, NULL, 8);
         chars = (unsigned)strlen(target);
         if (mode > 07777U || chars == 0U || chars > MAX_PATH_CHARS)
                 die("invalid symlink mode or target length");
@@ -1033,16 +1034,16 @@ int main(int argc, char **argv)
         nodes[0].parent = 0U;
         for (a = 1; a < argc; ++a) {
                 if (strcmp(argv[a], "-n") == 0 && a + 1 < argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
                 else if (strcmp(argv[a], "--free-fcbs") == 0 && a + 1 < argc) {
                         const char *arg = argv[++a];
                         char *end;
-                        unsigned long count;
+                        p10_ulong count;
 
                         errno = 0;
-                        count = strtoul(arg, &end, 10);
+                        count = strtoull(arg, &end, 10);
                         if (*arg < '0' || *arg > '9' || *end != 0 ||
                             errno != 0 || count > HALF_MASK)
                                 die("invalid free FCB count");

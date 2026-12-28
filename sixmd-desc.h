@@ -1,6 +1,18 @@
 #ifndef DAIMOS_SIXMD_DESC_H
 #define DAIMOS_SIXMD_DESC_H
 
+/* 36-bit descriptor words.  PDP-10 code (KCC and GCC define __pdp10__)
+ * uses the native unsigned long; hosts use unsigned long long, which is at
+ * least 64 bits on both 32- and 64-bit hosts. */
+#ifndef SIXMD_WORD_DEFINED
+#define SIXMD_WORD_DEFINED
+#ifdef __pdp10__
+typedef unsigned long sixmd_word;
+#else
+typedef unsigned long long sixmd_word;
+#endif
+#endif
+
 /* Experimental packed syntax, not an installed-file ABI. All fields are
  * unsigned 36-bit words. No host struct layout is written to the medium. */
 #define SCD_MAGIC 0634344UL /* SIXBIT SCD */
@@ -29,17 +41,17 @@
  * Options: three 12-bit cells/word; SIXBIT option character in high six,
  * required class in low four; intervening two bits zero. Operands: six
  * 6-bit cells/word, class/optional/repeat. High cell first; zero padding. */
-#define SCD_HEADER(o,a,f) ((SCD_MAGIC << 18) | \
-    ((unsigned long)SCD_VERSION << 14) | \
-    ((unsigned long)(o) << 8) | ((unsigned long)(a) << 3) | (f))
+#define SCD_HEADER(o,a,f) (((sixmd_word)SCD_MAGIC << 18) | \
+    ((sixmd_word)SCD_VERSION << 14) | \
+    ((sixmd_word)(o) << 8) | ((sixmd_word)(a) << 3) | (f))
 #define SCD_OPTIONS(h) ((unsigned int)(((h) >> 8) & 077U))
 #define SCD_OPERANDS(h) ((unsigned int)(((h) >> 3) & 037U))
 #define SCD_WORDS(o,a) (1U + ((o) + 2U) / 3U + ((a) + 5U) / 6U)
 #define SCD_OPTION_CELL(c,k) ((((unsigned int)(c) - 040U) << 6) | (k))
 
-/* The decoder uses native unsigned long words, also usable on the host. */
-int sixmd_desc_validate(const unsigned long *words, unsigned int n);
-unsigned int sixmd_desc_option(const unsigned long *words, unsigned int i);
-unsigned int sixmd_desc_operand(const unsigned long *words, unsigned int i);
+/* The decoder works on sixmd_word arrays on the PDP-10 and on hosts. */
+int sixmd_desc_validate(const sixmd_word *words, unsigned int n);
+unsigned int sixmd_desc_option(const sixmd_word *words, unsigned int i);
+unsigned int sixmd_desc_operand(const sixmd_word *words, unsigned int i);
 
 #endif

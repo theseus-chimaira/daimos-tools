@@ -12,32 +12,33 @@
 static FILE *p10ks_output;
 #define printf(...) fprintf(p10ks_output, __VA_ARGS__)
 #include "p10run-batch.h"
+#include "p10-host.h"
 #undef printf
 
-static int p10ks_deposit(void *ctx, unsigned long addr, uint64_t word)
+static int p10ks_deposit(void *ctx, p10_ulong addr, uint64_t word)
 {
     (void)ctx;
-    if (addr > 0777777UL)
+    if (addr > 0777777ULL)
         return 0;
-    LRHSET(cpu.physmem[addr], (unsigned long)(word >> 18),
-           (unsigned long)(word & 0777777));
+    LRHSET(cpu.physmem[addr], (p10_ulong)(word >> 18),
+           (p10_ulong)(word & 0777777));
     return 1;
 }
 
-static int p10ks_examine(void *ctx, unsigned long addr, uint64_t *word)
+static int p10ks_examine(void *ctx, p10_ulong addr, uint64_t *word)
 {
     w10_t w;
     (void)ctx;
-    if (addr > 0777777UL)
+    if (addr > 0777777ULL)
         return 0;
     w = addr < 020 ? ac_get(addr) : cpu.physmem[addr];
     *word = ((uint64_t)LHGET(w) << 18) | RHGET(w);
     return 1;
 }
 
-static const char *p10ks_execute(void *ctx, unsigned long entry,
-                               unsigned long budget, unsigned long *pc,
-                               unsigned long *count)
+static const char *p10ks_execute(void *ctx, p10_ulong entry,
+                               p10_ulong budget, p10_ulong *pc,
+                               p10_ulong *count)
 {
     const char *reason = "STEP_LIMIT";
     (void)ctx;
@@ -48,7 +49,7 @@ static const char *p10ks_execute(void *ctx, unsigned long entry,
      * clock suspend/resume and two setjmps for every guest instruction. */
     cpu.mr_bkpt = 020;
     while (*count < budget) {
-        unsigned long remaining = budget - *count;
+        p10_ulong remaining = budget - *count;
         int nsteps = remaining > INT_MAX ? INT_MAX : (int)remaining;
         int stop;
         if (PC_30 == 020) {
@@ -64,7 +65,7 @@ static const char *p10ks_execute(void *ctx, unsigned long entry,
             reason = "ERROR";
             break;
         }
-        *count += (unsigned long)(nsteps - cpu.mr_1step);
+        *count += (p10_ulong)(nsteps - cpu.mr_1step);
         /* A program HALT exits through apr_halt before the walk loop
          * decrements mr_1step. Count that instruction, as in single-step. */
         if (stop == HALT_PROG) {
@@ -111,7 +112,7 @@ static int p10ks_batch(const char *request)
     }
     os_init();
     memset(&cpu, 0, sizeof(cpu));
-    cpu.physmem = calloc(01000000UL, sizeof(w10_t));
+    cpu.physmem = calloc(01000000ULL, sizeof(w10_t));
     if (!cpu.physmem) {
         fprintf(stderr, "p10run KS10: cannot allocate memory\n");
         fclose(p10ks_output);

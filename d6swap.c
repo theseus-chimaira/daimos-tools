@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809LL
 /* d6swap.c - plan, inspect and safely resize equal per-member swap tails. */
 
 #include "d6maint.h"
@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "p10-host.h"
 
 static void die(const char *msg)
 {
@@ -121,12 +122,12 @@ static void restore_swap_image(struct d6m_set *set, FILE *tmp,
 {
         uint64_t block[D6M_BLOCK_WORDS];
         unsigned l, w, mi, sector, copy, new_total;
-        long offset;
+        p10_long offset;
 
         copy = old_tail < new_tail ? old_tail : new_tail;
         copy *= set->members;
         new_total = new_tail * set->members;
-        offset = (long)((uint64_t)old_total * D6M_BLOCK_WORDS * 8U);
+        offset = (p10_long)((uint64_t)old_total * D6M_BLOCK_WORDS * 8U);
         if (fseek(tmp, offset, SEEK_SET) != 0)
                 die("cannot seek temporary swap image");
         for (l = 0U; l < copy; ++l) {
@@ -297,15 +298,15 @@ static void resize(const char *argv0, const char *dir, unsigned n,
         tmpdir = getenv("TMPDIR");
         if (tmpdir == NULL || *tmpdir == '\0')
                 die("TMPDIR must be set for safe swap resize");
-        if (snprintf(tmppath, sizeof(tmppath), "%s/d6swap-resize-%ld.img",
-            tmpdir, (long)getpid()) >= (int)sizeof(tmppath))
+        if (snprintf(tmppath, sizeof(tmppath), "%s/d6swap-resize-%lld.img",
+            tmpdir, (p10_long)getpid()) >= (int)sizeof(tmppath))
                 die("TMPDIR path too long");
         tmp = fopen(tmppath, "w+b");
         if (tmp == NULL)
                 die(strerror(errno));
         save_logical_image(&oldset, tmp, old_total);
         if (old_tail != 0U) {
-                if (fseek(tmp, 0L, SEEK_END) != 0)
+                if (fseek(tmp, 0LL, SEEK_END) != 0)
                         die("cannot append temporary swap image");
                 save_swap_image(&oldset, tmp, old_tail);
         }
@@ -382,7 +383,7 @@ int main(int argc, char **argv)
 
         for (a = 1; a < argc; ++a) {
                 if (strcmp(argv[a], "-n") == 0 && a + 1 < argc)
-                        n = (unsigned)strtoul(argv[++a], NULL, 0);
+                        n = (unsigned)strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "-d") == 0 && a + 1 < argc)
                         dir = argv[++a];
                 else if (strcmp(argv[a], "--show") == 0)
@@ -395,7 +396,7 @@ int main(int argc, char **argv)
                         ram_words = strtoull(argv[++a], NULL, 0);
                 else if (strcmp(argv[a], "--resize-tail") == 0 && a + 1 < argc) {
                         do_resize = 1;
-                        tail = (unsigned)strtoul(argv[++a], NULL, 0);
+                        tail = (unsigned)strtoull(argv[++a], NULL, 0);
                 } else if (strcmp(argv[a], "--output") == 0 && a + 1 < argc)
                         output = argv[++a];
                 else

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 static void usage(void)
 {
@@ -55,7 +56,7 @@ int main(int argc, char **argv)
         perror(outname);
         goto done;
     }
-    if (dobj_archive_write(out, objects, (unsigned long)n) != 0) {
+    if (dobj_archive_write(out, objects, (p10_ulong)n) != 0) {
         fprintf(stderr, "darc: cannot write archive\n");
         fclose(out);
         remove(outname);

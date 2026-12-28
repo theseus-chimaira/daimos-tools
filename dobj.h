@@ -2,6 +2,7 @@
 #define PDP10_DOBJ_H
 
 #include <stdio.h>
+#include "p10-host.h"
 
 #define DOBJ_SEC_ABS  0
 #define DOBJ_SEC_TEXT 1
@@ -25,7 +26,7 @@
 #define DOBJ_RELOC_LOCAL_ADDR30 5
 #define DOBJ_RELOC_SYMBOL_ADDR30 6
 #define DOBJ_FORMAT_ADDR30 2
-#define DOBJ_ADDR30_MASK 07777777777UL
+#define DOBJ_ADDR30_MASK 07777777777ULL
 /* DOBJ3 only: replace a word with anchor + addend modulo 2^36. */
 #define DOBJ_RELOC_WORD36 7
 #define DOBJ_FORMAT_WORD36 3
@@ -33,8 +34,8 @@
 #define DOBJ_NAME_MAX 63
 
 struct dobj_word {
-    unsigned long lh;
-    unsigned long rh;
+    p10_ulong lh;
+    p10_ulong rh;
 };
 
 struct dobj_symbol {
@@ -48,9 +49,9 @@ struct dobj_reloc {
     int loc_sec;
     int type;
     int target_sec;
-    unsigned long offset;
+    p10_ulong offset;
     /* WORD36: symbol index for ABS, section anchor offset otherwise. */
-    unsigned long symbol;
+    p10_ulong symbol;
     struct dobj_word addend;
 };
 
@@ -62,12 +63,12 @@ struct dobj_reloc {
 struct dobj_object {
     int integer_abi;
     int format; /* 0: DOBJ1; 2: DOBJ2; 3: DOBJ3 */
-    unsigned long text_words;
-    unsigned long data_words;
-    unsigned long bss_words;
-    unsigned long symbol_count;
-    unsigned long reloc_count;
-    unsigned long entry_symbol;
+    p10_ulong text_words;
+    p10_ulong data_words;
+    p10_ulong bss_words;
+    p10_ulong symbol_count;
+    p10_ulong reloc_count;
+    p10_ulong entry_symbol;
     struct dobj_word *text;
     struct dobj_word *data;
     struct dobj_symbol *symbols;
@@ -76,22 +77,22 @@ struct dobj_object {
 
 struct dobj_archive_index {
     char name[DOBJ_NAME_MAX + 1];
-    unsigned long member_offset;
+    p10_ulong member_offset;
 };
 
 struct dobj_archive {
     FILE *file;
-    unsigned long index_count;
-    unsigned long member_count;
-    unsigned long member_base;
+    p10_ulong index_count;
+    p10_ulong member_count;
+    p10_ulong member_base;
     struct dobj_archive_index *index;
 };
 
 void dobj_word_zero(struct dobj_word *w);
-struct dobj_word dobj_word_halves(unsigned long lh, unsigned long rh);
+struct dobj_word dobj_word_halves(p10_ulong lh, p10_ulong rh);
 int dobj_word_is_zero(struct dobj_word w);
-int dobj_word_addend18(struct dobj_word w, long *value);
-int dobj_word_addend30(struct dobj_word w, long *value);
+int dobj_word_addend18(struct dobj_word w, p10_long *value);
+int dobj_word_addend30(struct dobj_word w, p10_long *value);
 
 int dobj_read_word(FILE *f, struct dobj_word *w);
 int dobj_write_word(FILE *f, struct dobj_word w);
@@ -103,12 +104,12 @@ int dobj_is_object(FILE *f);
 int dobj_archive_open(FILE *f, struct dobj_archive *ar);
 void dobj_archive_close(struct dobj_archive *ar);
 int dobj_archive_find(const struct dobj_archive *ar, const char *name,
-                      unsigned long *member_offset);
+                      p10_ulong *member_offset);
 int dobj_archive_read_member(const struct dobj_archive *ar,
-                             unsigned long member_offset,
+                             p10_ulong member_offset,
                              struct dobj_object *obj);
 int dobj_is_archive(FILE *f);
 int dobj_archive_write(FILE *out, struct dobj_object *objects,
-                       unsigned long count);
+                       p10_ulong count);
 
 #endif

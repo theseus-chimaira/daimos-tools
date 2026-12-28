@@ -12,18 +12,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define WORD_MASK 0777777777777ULL
 #define HALF_MASK 0777777U
 #define DAIMON_MAGIC 0444151555756ULL
 
-static unsigned long parse_octal(const char *s, const char *what)
+static p10_ulong parse_octal(const char *s, const char *what)
 {
         char *end;
-        unsigned long v;
+        p10_ulong v;
 
         errno = 0;
-        v = strtoul(s, &end, 8);
+        v = strtoull(s, &end, 8);
         if (errno != 0 || end == s || *end != '\0') {
                 fprintf(stderr, "mkstream: bad %s: %s\n", what, s);
                 exit(1);
@@ -56,23 +57,23 @@ int main(int argc, char **argv)
 {
         const char *in_path = NULL;
         const char *out_path = NULL;
-        unsigned long init_base = 0;
-        unsigned long init_words = 0;
-        unsigned long i;
-        unsigned long entry_off = 0;
+        p10_ulong init_base = 0;
+        p10_ulong init_words = 0;
+        p10_ulong i;
+        p10_ulong entry_off = 0;
         unsigned long long *init;
         FILE *in;
         FILE *out;
         char line[256];
 
-        for (i = 1; i < (unsigned long)argc; i++) {
-                if (strcmp(argv[i], "-i") == 0 && i + 1 < (unsigned long)argc)
+        for (i = 1; i < (p10_ulong)argc; i++) {
+                if (strcmp(argv[i], "-i") == 0 && i + 1 < (p10_ulong)argc)
                         in_path = argv[++i];
-                else if (strcmp(argv[i], "-o") == 0 && i + 1 < (unsigned long)argc)
+                else if (strcmp(argv[i], "-o") == 0 && i + 1 < (p10_ulong)argc)
                         out_path = argv[++i];
-                else if (strcmp(argv[i], "-b") == 0 && i + 1 < (unsigned long)argc)
+                else if (strcmp(argv[i], "-b") == 0 && i + 1 < (p10_ulong)argc)
                         init_base = parse_octal(argv[++i], "init base");
-                else if (strcmp(argv[i], "-w") == 0 && i + 1 < (unsigned long)argc)
+                else if (strcmp(argv[i], "-w") == 0 && i + 1 < (p10_ulong)argc)
                         init_words = parse_octal(argv[++i], "init words");
                 else
                         usage();
@@ -94,7 +95,7 @@ int main(int argc, char **argv)
         }
         while (fgets(line, sizeof(line), in) != NULL) {
                 char op[32], a[64], w[64];
-                unsigned long addr;
+                p10_ulong addr;
                 unsigned long long word;
                 if (sscanf(line, "%31s %63s %63s", op, a, w) != 3)
                         continue;
@@ -104,7 +105,7 @@ int main(int argc, char **argv)
                 word = parse_octal_word(w, "deposit word") & WORD_MASK;
                 if (addr < init_base || addr >= init_base + init_words) {
                         fprintf(stderr,
-                            "mkstream: deposit %06lo outside init range %06lo..%06lo\n",
+                            "mkstream: deposit %06llo outside init range %06llo..%06llo\n",
                             addr, init_base, init_base + init_words - 1);
                         return 1;
                 }

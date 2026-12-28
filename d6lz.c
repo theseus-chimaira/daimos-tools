@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "p10-host.h"
 
 #define WORD_MASK UINT64_C(0777777777777)
 #define HALF_MASK UINT64_C(0777777)
@@ -42,7 +43,7 @@ static void put64le(unsigned char b[8], uint64_t v)
 static uint64_t *read_words(const char *path, size_t *np)
 {
     FILE *f;
-    long size = 0;
+    p10_long size = 0;
     size_t n, i;
     uint64_t *w;
     unsigned char b[8];
@@ -50,12 +51,12 @@ static uint64_t *read_words(const char *path, size_t *np)
     f = fopen(path, "rb");
     if (f == NULL)
         die_path(path);
-    if (fseek(f, 0L, SEEK_END) != 0 || (size = ftell(f)) < 0)
+    if (fseek(f, 0LL, SEEK_END) != 0 || (size = ftell(f)) < 0)
         die_path(path);
-    if ((size % 8L) != 0L)
+    if ((size % 8LL) != 0LL)
         die("input is not a whole number of 36-bit container words");
     rewind(f);
-    n = (size_t)(size / 8L);
+    n = (size_t)(size / 8LL);
     w = n == 0U ? NULL : (uint64_t *)malloc(n * sizeof(*w));
     if (n != 0U && w == NULL)
         die("out of memory");
