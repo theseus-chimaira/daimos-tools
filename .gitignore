@@ -43,3 +43,8 @@ __pycache__/
 /build-native-v1/
 
 /p10super
+
+/tendmp
+/third-party/tendmp/tendmp
+/third-party/tendmp/**/*.o
+/third-party/tendmp/**/*.a

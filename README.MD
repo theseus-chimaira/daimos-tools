@@ -205,3 +205,9 @@ DXR EXECUTABLES USE PURE AS A ONE-BIT TEXT POLICY.  DLINK --RT-REQUIRED SETS THE
 
 OPTIONAL EMULATOR BACKENDS: SEE PDP10-DOC/TOOLCHAIN/P10RUN-EMULATOR-BACKENDS-20261201-V1.MD.
 THE INSTALLED BACKEND REGRESSION IS OWNED BY PDP10-TESTKIT (P10RUN-BACKENDS-V1).
+
+## tendmp
+
+Lists and extracts historical TOPS-10 DECtape files. Use `tendmp -t tape.tu56`
+for the directory and `tendmp -x tape.tu56` in an empty output directory.
+The separately licensed upstream implementation is in `third-party/tendmp`.

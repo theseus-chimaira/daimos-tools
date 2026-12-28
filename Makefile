@@ -12,7 +12,7 @@ MAGICKWAND_LIBS ?= $(shell $(PKG_CONFIG) --libs MagickWand)
 MAGICKWAND_API = $(shell $(PKG_CONFIG) --atleast-version=7 MagickWand || printf "%s" -DIMG2DPIC_MAGICK6)
 HOST_CFLAGS = ${CFLAGS} -std=c99 -Wall -Wextra -Werror
 
-TOOLS = ovlpack d6lz d6block mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
+TOOLS = tendmp ovlpack d6lz d6block mkdsk mkd6fs d6fsck packfs d6bad logstore d6swap mkdt dta2dtr mktsfs tsfscheck mkstream mktap words2pt dlink darc p10run p10job pdp10-objdump p10fold p10objopt mkinitfs0 mkbootbanner sixmd-check img2dpic
 ALIASES = pdp10-dec-none-darc pdp10-dec-none-objdump mkinitfs
 SIMH_INIS = simh/pdp6.ini simh/pdp10-ka.ini simh/pdp10-ki.ini simh/pdp10-kl.ini simh/pdp10-ks.ini
 SIMH_NAMES = pdp6.ini pdp10-ka.ini pdp10-ki.ini pdp10-kl.ini pdp10-ks.ini
@@ -164,7 +164,13 @@ img2dpic: img2dpic.c
 sixmd-check: sixmd-check.c sixmd-desc.c sixmd-desc.h sixmd-bundle.h p10-host.h
 	${CC} ${HOST_CFLAGS} -o $@ sixmd-check.c sixmd-desc.c
 
+tendmp: $(wildcard third-party/tendmp/*.c third-party/tendmp/*.h third-party/tendmp/libword/*.c third-party/tendmp/libword/*.h third-party/tendmp/opcode/*.h) third-party/tendmp/Makefile third-party/tendmp/libword/Makefile
+	${MAKE} -C third-party/tendmp -B tendmp CC="${CC}" CFLAGS="${CFLAGS} -std=c99 -D_DEFAULT_SOURCE -Ilibword"
+	cp third-party/tendmp/tendmp $@
+
 clean:
+	${MAKE} -C third-party/tendmp clean
+	rm -f third-party/tendmp/*-file.o third-party/tendmp/file.o third-party/tendmp/dec.o
 	rm -f ${TOOLS} *.o
 	rm -rf ${NATIVE_BUILD_DIR}
 
