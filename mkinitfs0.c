@@ -17,6 +17,10 @@
 #define WORD_MASK    0777777777777ULL
 #define MAX_PARTS    16
 #define MAX_PART_LEN 64
+/* Pass a modifiable parts array to a const parameter.  The implicit
+ * char (*)[N] -> const char (*)[N] conversion is only valid from C23 on;
+ * older compilers (e.g. GCC 4.x, -std=c99) reject it under -Werror. */
+#define CONST_PARTS(p) ((const char (*)[MAX_PART_LEN + 1])(p))
 
 typedef unsigned long long word_t;
 
@@ -162,7 +166,7 @@ static int find_entry(const char parts[][MAX_PART_LEN + 1], int nparts)
 {
 	int i;
 	for (i = 0; i < g_nentries; i++)
-		if (parts_eq(g_entries[i].parts, g_entries[i].nparts,
+		if (parts_eq(CONST_PARTS(g_entries[i].parts), g_entries[i].nparts,
 		             parts, nparts))
 			return i;
 	return -1;
@@ -249,7 +253,7 @@ static void expand_entries(struct entry *raw, int nraw)
 			for (j = 0; j < d; j++)
 				memcpy(pparts[j], raw[i].parts[j], MAX_PART_LEN + 1);
 
-			idx = find_entry(pparts, d);
+			idx = find_entry(CONST_PARTS(pparts), d);
 			if (idx == -1) {
 				struct entry *de;
 				if (g_nentries >= INITFS0_MAX_ENTRIES)
@@ -265,15 +269,15 @@ static void expand_entries(struct entry *raw, int nraw)
 				de->encoding = ENC_NONE;
 			} else if (g_entries[idx].type != INITFS0_DIR) {
 				char pb[512];
-				fmt_path(pparts, d, pb, sizeof(pb));
+				fmt_path(CONST_PARTS(pparts), d, pb, sizeof(pb));
 				die("path '%s' is both file and directory", pb);
 			}
 		}
 
-		idx = find_entry(raw[i].parts, raw[i].nparts);
+		idx = find_entry(CONST_PARTS(raw[i].parts), raw[i].nparts);
 		if (idx != -1) {
 			char pb[512];
-			fmt_path(raw[i].parts, raw[i].nparts, pb, sizeof(pb));
+			fmt_path(CONST_PARTS(raw[i].parts), raw[i].nparts, pb, sizeof(pb));
 			die("duplicate image path '%s'", pb);
 		}
 		if (g_nentries >= INITFS0_MAX_ENTRIES)
@@ -290,7 +294,7 @@ static void expand_entries(struct entry *raw, int nraw)
 			int j, np = g_entries[i].nparts - 1;
 			for (j = 0; j < np; j++)
 				memcpy(pparts[j], g_entries[i].parts[j], MAX_PART_LEN + 1);
-			idx = find_entry(pparts, np);
+			idx = find_entry(CONST_PARTS(pparts), np);
 			if (idx == -1) die("internal: parent not found");
 			g_entries[i].parent = idx + 1;
 		}
@@ -661,21 +665,21 @@ static void build_image(void)
 		struct entry *tgt;
 		int ti;
 		if (e->encoding != ENC_ALIAS) continue;
-		ti = find_entry(e->alias_parts, e->nalias_parts);
+		ti = find_entry(CONST_PARTS(e->alias_parts), e->nalias_parts);
 		if (ti < 0) {
 			char pb[512];
-			fmt_path(e->alias_parts, e->nalias_parts, pb, sizeof(pb));
+			fmt_path(CONST_PARTS(e->alias_parts), e->nalias_parts, pb, sizeof(pb));
 			die("alias target '%s' is not a file", pb);
 		}
 		tgt = &g_entries[ti];
 		if (tgt->type != INITFS0_REG) {
 			char pb[512];
-			fmt_path(e->alias_parts, e->nalias_parts, pb, sizeof(pb));
+			fmt_path(CONST_PARTS(e->alias_parts), e->nalias_parts, pb, sizeof(pb));
 			die("alias target '%s' is not a file", pb);
 		}
 		if (tgt->encoding == ENC_ALIAS) {
 			char pb[512];
-			fmt_path(e->alias_parts, e->nalias_parts, pb, sizeof(pb));
+			fmt_path(CONST_PARTS(e->alias_parts), e->nalias_parts, pb, sizeof(pb));
 			die("alias target '%s' is another alias", pb);
 		}
 		e->data_off        = tgt->data_off;
@@ -738,7 +742,7 @@ static void emit_image(FILE *out, const char *label)
 		struct entry *e = &g_entries[i];
 		char pb[512];
 		int f;
-		fmt_path(e->parts, e->nparts, pb, sizeof(pb));
+		fmt_path(CONST_PARTS(e->parts), e->nparts, pb, sizeof(pb));
 		for (f = 0; f < INITFS0_ENT_WORDS; f++) {
 			char comment[sizeof(pb) + 16];
 			snprintf(comment, sizeof(comment), "%s ent[%d]", pb, f);
