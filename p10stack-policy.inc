@@ -210,7 +210,7 @@ static int stack_summarize(struct stack_policy *p,p10_ulong entry)
         struct stack_coordinate c=w.coords[pc-STACK_ORIGIN];
         struct stack_insn v=stack_decode(p,pc);
         unsigned int op=v.op;
-        int depth=c.depth,ret=c.ret,cond,n,floor;
+        int depth=c.depth,ret=c.ret,cond,n=0,floor;
         if (stack_bound_peak(&w,pc,depth)) goto done;
         /* KCC register-argument homes temporarily move the return word
          * to AC6. No call or clobber is admitted during that interval. */
