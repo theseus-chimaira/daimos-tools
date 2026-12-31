@@ -1,15 +1,20 @@
 #ifndef DAIMOS_SIXMD_DESC_H
 #define DAIMOS_SIXMD_DESC_H
 
-/* 36-bit descriptor words.  PDP-10 code (KCC and GCC define __pdp10__)
- * uses the native unsigned long; hosts use unsigned long long, which is at
- * least 64 bits on both 32- and 64-bit hosts. */
+/* A descriptor word shares the native DAIMOS unsigned-long representation.
+ * On LP64 hosts use the same type as hosted DAIMOS, not merely the same
+ * width. On 32-bit hosts the standalone tools need a wider integer. */
 #ifndef SIXMD_WORD_DEFINED
 #define SIXMD_WORD_DEFINED
 #ifdef __pdp10__
 typedef unsigned long sixmd_word;
 #else
+#include <limits.h>
+#if ULONG_MAX > 0xffffffffUL
+typedef unsigned long sixmd_word;
+#else
 typedef unsigned long long sixmd_word;
+#endif
 #endif
 #endif
 

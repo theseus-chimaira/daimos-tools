@@ -156,7 +156,7 @@ interface_ok(unsigned int section, unsigned int entries, int none)
 
 /* Pack only a complete semantic interface, after validating the page. */
 static unsigned int
-pack_descriptor(p10_ulong *words, const unsigned int *opts,
+pack_descriptor(sixmd_word *words, const unsigned int *opts,
     unsigned int o, const unsigned int *args, unsigned int a,
     unsigned int flags)
 {
@@ -164,9 +164,9 @@ pack_descriptor(p10_ulong *words, const unsigned int *opts,
         memset(words,0,n*sizeof(*words));
         words[0] = SCD_HEADER(o,a,flags);
         for (i = 0; i < o; ++i)
-                words[1U+i/3U] |= (p10_ulong)opts[i] << (24U-12U*(i%3U));
+                words[1U+i/3U] |= (sixmd_word)opts[i] << (24U-12U*(i%3U));
         for (i = 0; i < a; ++i)
-                words[1U+(o+2U)/3U+i/6U] |= (p10_ulong)args[i] << (30U-6U*(i%6U));
+                words[1U+(o+2U)/3U+i/6U] |= (sixmd_word)args[i] << (30U-6U*(i%6U));
         return sixmd_desc_validate(words,n) ? n : 0U;
 }
 
@@ -183,7 +183,7 @@ bundle_emit_word(p10_ulong w)
 
 static int
 check_manual(const char *path, const char *expected,
-    p10_ulong *descriptor, unsigned int *length)
+    sixmd_word *descriptor, unsigned int *length)
 {
         FILE *fp;
         char buf[512], command[64];
@@ -322,7 +322,7 @@ check_manual(const char *path, const char *expected,
 
 struct bundle_entry {
         char name[SCB_NAME_CHARS+1U];
-        p10_ulong desc[SCD_MAX_WORDS];
+        sixmd_word desc[SCD_MAX_WORDS];
         unsigned int length;
 };
 
@@ -398,7 +398,7 @@ done:
 int
 main(int argc, char **argv)
 {
-        p10_ulong words[SCD_MAX_WORDS];
+        sixmd_word words[SCD_MAX_WORDS];
         unsigned int i,n=0U;
         int emit=0,rc;
         if (argc>1 && !strcmp(argv[1],"--bundle"))
