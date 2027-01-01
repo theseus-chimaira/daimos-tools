@@ -55,6 +55,13 @@ struct dobj_reloc {
     struct dobj_word addend;
 };
 
+/* Explicitly discardable, independently movable TEXT intervals.
+ * Unlisted words are opaque and retained with their object. */
+struct dobj_region {
+    p10_ulong start;
+    p10_ulong words;
+};
+
 /* A-suffixed DOBJ variants carry integer ABI in header word 3 RH. */
 #define DOBJ_ABI_UNSPECIFIED 0
 #define DOBJ_ABI_NATIVE71 71
@@ -73,6 +80,8 @@ struct dobj_object {
     struct dobj_word *data;
     struct dobj_symbol *symbols;
     struct dobj_reloc *relocs;
+    p10_ulong region_count;
+    struct dobj_region *regions;
 };
 
 struct dobj_archive_index {

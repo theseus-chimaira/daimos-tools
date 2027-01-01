@@ -11,6 +11,7 @@
 #define DOBJ_MAGIC_ABI_SUFFIX 041ULL
 #define DOBJ_MAGIC_WEAK_SUFFIX 067ULL
 #define DOBJ_MAGIC_WEAK_ABI_SUFFIX 070ULL
+#define DOBJ_MAGIC_REGION_SUFFIX 062ULL /* R */
 #define DARC_MAGIC_TEXT "DARC1 "
 
 static struct dobj_word sixbit_word(const char *s)
@@ -206,6 +207,7 @@ void dobj_free(struct dobj_object *obj)
     free(obj->data);
     free(obj->symbols);
     free(obj->relocs);
+    free(obj->regions);
     object_zero(obj);
 }
 
@@ -353,12 +355,32 @@ static int relocations_valid(const struct dobj_object *obj)
     return 1;
 }
 
+/* DOBJ1R/DOBJ3R appends one LH=start, RH=length word per TEXT region.
+ * Regions must be nonempty, ordered and disjoint. */
+static int regions_valid(const struct dobj_object *obj)
+{
+    p10_ulong i, end = 0ULL;
+    if (!obj->region_count)
+        return 1;
+    if ((obj->format != 0 && obj->format != DOBJ_FORMAT_WORD36) || !obj->regions ||
+        obj->region_count > HALF_MASK || obj->text_words > HALF_MASK)
+        return 0;
+    for (i = 0ULL; i < obj->region_count; ++i) {
+        const struct dobj_region *r = &obj->regions[i];
+        if (r->start < end || r->start >= obj->text_words ||
+            !r->words || r->words > obj->text_words - r->start)
+            return 0;
+        end = r->start + r->words;
+    }
+    return 1;
+}
+
 int dobj_read(FILE *f, struct dobj_object *obj)
 {
     struct dobj_word h[5];
     struct dobj_word magic;
     p10_ulong i, suffix;
-    int weak_format;
+    int weak_format, region_format;
 
     object_zero(obj);
     for (i = 0ULL; i < 5ULL; i++)
@@ -366,10 +388,12 @@ int dobj_read(FILE *f, struct dobj_object *obj)
             return -1;
     /* The A suffix distinguishes tagged files from legacy readers. */
     suffix = h[0].rh & 077ULL;
+    region_format = suffix == DOBJ_MAGIC_REGION_SUFFIX;
     weak_format = suffix == DOBJ_MAGIC_WEAK_SUFFIX ||
-                  suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX;
-    if (suffix == DOBJ_MAGIC_ABI_SUFFIX || suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX) {
-        if (h[3].rh != DOBJ_ABI_NATIVE71 && h[3].rh != DOBJ_ABI_RAW72)
+                  suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX || region_format;
+    if (suffix == DOBJ_MAGIC_ABI_SUFFIX || suffix == DOBJ_MAGIC_WEAK_ABI_SUFFIX || region_format) {
+        if (h[3].rh != DOBJ_ABI_NATIVE71 && h[3].rh != DOBJ_ABI_RAW72 &&
+            !(region_format && h[3].rh == 0ULL))
             return -1;
         obj->integer_abi = (int)h[3].rh;
         h[0].rh &= ~077ULL;
@@ -391,12 +415,19 @@ int dobj_read(FILE *f, struct dobj_object *obj)
     obj->symbol_count = h[2].rh;
     obj->reloc_count = h[3].lh;
     obj->entry_symbol = h[4].rh;
+    if (region_format) {
+        if ((obj->format != 0 && obj->format != DOBJ_FORMAT_WORD36) || !h[4].lh)
+            return -1;
+        obj->region_count = h[4].lh;
+    }
     obj->text = (struct dobj_word *)xarray(obj->text_words, sizeof(*obj->text));
     obj->data = (struct dobj_word *)xarray(obj->data_words, sizeof(*obj->data));
     obj->symbols = (struct dobj_symbol *)xarray(obj->symbol_count, sizeof(*obj->symbols));
     obj->relocs = (struct dobj_reloc *)xarray(obj->reloc_count, sizeof(*obj->relocs));
+    obj->regions = (struct dobj_region *)xarray(obj->region_count, sizeof(*obj->regions));
     if ((obj->text_words && !obj->text) || (obj->data_words && !obj->data) ||
-        (obj->symbol_count && !obj->symbols) || (obj->reloc_count && !obj->relocs)) {
+        (obj->symbol_count && !obj->symbols) || (obj->reloc_count && !obj->relocs) ||
+        (obj->region_count && !obj->regions)) {
         dobj_free(obj);
         return -1;
     }
@@ -432,7 +463,14 @@ int dobj_read(FILE *f, struct dobj_object *obj)
         obj->relocs[i].offset = r0.rh;
         obj->relocs[i].symbol = r1.rh;
     }
-    if (obj->entry_symbol > obj->symbol_count || !relocations_valid(obj))
+    for (i = 0ULL; i < obj->region_count; ++i) {
+        struct dobj_word w;
+        if (dobj_read_word(f, &w) != 0) goto bad;
+        obj->regions[i].start = w.lh;
+        obj->regions[i].words = w.rh;
+    }
+    if (obj->entry_symbol > obj->symbol_count || !relocations_valid(obj) ||
+        !regions_valid(obj))
         goto bad;
     return 0;
 bad:
@@ -453,7 +491,7 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
             return -1;
         if (DOBJ_SYMBOL_WEAK(kind)) weak_format = 1;
     }
-    if (!relocations_valid(obj))
+    if (!relocations_valid(obj) || !regions_valid(obj))
         return -1;
     if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED &&
         obj->integer_abi != DOBJ_ABI_NATIVE71 && obj->integer_abi != DOBJ_ABI_RAW72)
@@ -461,7 +499,9 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
     h[0] = sixbit_word(obj->format == DOBJ_FORMAT_WORD36 ?
                        DOBJ_MAGIC_WORD36 : obj->format == DOBJ_FORMAT_ADDR30 ?
                        DOBJ_MAGIC_ADDR30 : DOBJ_MAGIC_TEXT);
-    if (weak_format)
+    if (obj->region_count)
+        h[0].rh |= DOBJ_MAGIC_REGION_SUFFIX;
+    else if (weak_format)
         h[0].rh |= obj->integer_abi != DOBJ_ABI_UNSPECIFIED ?
                    DOBJ_MAGIC_WEAK_ABI_SUFFIX : DOBJ_MAGIC_WEAK_SUFFIX;
     else if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED)
@@ -469,7 +509,7 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
     h[1] = dobj_word_halves(obj->text_words, obj->data_words);
     h[2] = dobj_word_halves(obj->bss_words, obj->symbol_count);
     h[3] = dobj_word_halves(obj->reloc_count, (p10_ulong)obj->integer_abi);
-    h[4] = dobj_word_halves(0ULL, obj->entry_symbol);
+    h[4] = dobj_word_halves(obj->region_count, obj->entry_symbol);
     for (i = 0ULL; i < 5ULL; i++)
         if (dobj_write_word(f, h[i]) != 0) return -1;
     for (i = 0ULL; i < obj->text_words; i++)
@@ -498,6 +538,9 @@ int dobj_write(FILE *f, const struct dobj_object *obj)
         if (dobj_write_word(f, r0) != 0 || dobj_write_word(f, r1) != 0 ||
             dobj_write_word(f, obj->relocs[i].addend) != 0) return -1;
     }
+    for (i = 0ULL; i < obj->region_count; ++i)
+        if (dobj_write_word(f, dobj_word_halves(obj->regions[i].start,
+                            obj->regions[i].words)) != 0) return -1;
     return 0;
 }
 
@@ -526,7 +569,8 @@ int dobj_is_object(FILE *f)
            probe_magic(f, "DOBJ3A") || probe_magic(f, "DOBJ1W") ||
            probe_magic(f, "DOBJ2W") || probe_magic(f, "DOBJ3W") ||
            probe_magic(f, "DOBJ1X") || probe_magic(f, "DOBJ2X") ||
-           probe_magic(f, "DOBJ3X");
+           probe_magic(f, "DOBJ3X") || probe_magic(f, "DOBJ1R") ||
+           probe_magic(f, "DOBJ3R");
 }
 int dobj_is_archive(FILE *f) { return probe_magic(f, DARC_MAGIC_TEXT); }
 
@@ -534,7 +578,8 @@ static p10_ulong object_word_count(const struct dobj_object *obj)
 {
     p10_ulong n;
     p10_ulong i;
-    n = 5ULL + obj->text_words + obj->data_words + obj->reloc_count * 3ULL;
+    n = 5ULL + obj->text_words + obj->data_words + obj->reloc_count * 3ULL +
+        obj->region_count;
     for (i = 0ULL; i < obj->symbol_count; i++)
         n += 2ULL + name_words((p10_ulong)strlen(obj->symbols[i].name));
     return n;

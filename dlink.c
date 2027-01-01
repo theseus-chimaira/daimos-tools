@@ -31,6 +31,7 @@ struct link_object {
     p10_ulong *text_map;
     unsigned char *text_keep;
     int gc_state; /* 0 unmarked, 1 queued, 2 scanned */
+    unsigned char *gc_regions; /* One live byte per explicit TEXT region. */
 };
 
 struct fold_rule {
@@ -474,14 +475,19 @@ static int prepare_text_maps(struct linker *l)
     int oi, fi;
     for (oi = 0; oi < l->object_count; oi++) {
         struct link_object *o = &l->objects[oi];
-        if (o->obj.text_words == 0ULL)
+        if (o->obj.text_words == 0ULL ||
+            (!o->text_keep && !l->fold_count))
             continue;
-        o->text_keep = (unsigned char *)malloc((size_t)o->obj.text_words);
+        if (!o->text_keep) {
+            o->text_keep = (unsigned char *)malloc((size_t)o->obj.text_words);
+            if (!o->text_keep)
+                return -1;
+            memset(o->text_keep, 1, (size_t)o->obj.text_words);
+        }
         o->text_map = (p10_ulong *)malloc(
             (size_t)(o->obj.text_words + 1ULL) * sizeof(*o->text_map));
         if (o->text_keep == NULL || o->text_map == NULL)
             return -1;
-        memset(o->text_keep, 1, (size_t)o->obj.text_words);
     }
     for (fi = 0; fi < l->fold_count; fi++) {
         struct fold_rule *r = &l->folds[fi];
@@ -512,6 +518,8 @@ static int prepare_text_maps(struct linker *l)
             o->kept_text_words = 0ULL;
             continue;
         }
+        if (!o->text_keep)
+            continue;
         for (i = 0ULL; i < o->obj.text_words; i++) {
             o->text_map[i] = kept;
             if (o->text_keep[i])
@@ -910,6 +918,9 @@ static int text_address(struct linker *l, int oi, p10_ulong off,
     p10_ulong mapped;
     if (mapped_text_offset(l, oi, off, &mo, &mapped) != 0)
         return -1;
+    if (mapped < l->objects[mo].obj.text_words &&
+        l->objects[mo].text_keep && !l->objects[mo].text_keep[mapped])
+        return -1;
     if (l->objects[mo].text_map != NULL)
         mapped = l->objects[mo].text_map[mapped];
     *addr = l->image_base + l->objects[mo].text_base + mapped;
@@ -1052,7 +1063,11 @@ static int apply_relocs(struct linker *l, struct dobj_word *image,
                     }
                     }
                 } else {
-                    target = section_base(l, lo, r->target_sec) + r->symbol;
+                    if (r->target_sec == DOBJ_SEC_TEXT) {
+                        if (text_address(l, oi, r->symbol, &target) != 0)
+                            return -1;
+                    } else
+                        target = section_base(l, lo, r->target_sec) + r->symbol;
                     relative = 1;
                     if (target > HALF_MASK)
                         return -1;
@@ -1780,6 +1795,7 @@ static void cleanup(struct linker *l)
         free(l->objects[i].source_name);
         free(l->objects[i].text_map);
         free(l->objects[i].text_keep);
+        free(l->objects[i].gc_regions);
     }
     for (i = 0; i < l->archive_count; i++) {
         dobj_archive_close(&l->archives[i].ar);
@@ -2026,9 +2042,10 @@ int main(int argc, char **argv)
     if (fold_plan != NULL && load_fold_plan(&l, fold_plan) != 0)
         goto done;
     if (strip_unused && (strip_discard_objects(&l) != 0 ||
+                         strip_discard_regions(&l) != 0 ||
                          check_undefined(&l) != 0))
         goto done;
-    if (fold_plan != NULL && prepare_text_maps(&l) != 0)
+    if ((fold_plan != NULL || strip_unused) && prepare_text_maps(&l) != 0)
         goto done;
     if (out != NULL && (l.extended ? write_p10x(out, &l) :
          write_dxr(out, &l, purity_request, rt_required, xip_mode, stack_words)) != 0) {

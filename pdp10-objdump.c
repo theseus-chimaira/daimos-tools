@@ -111,11 +111,15 @@ static void disassemble_word(p10_ulong addr, struct dobj_word w)
 
 static void dump_header(const struct dobj_object *obj)
 {
+    p10_ulong i;
     printf("sections: text=%llu data=%llu bss=%llu symbols=%llu relocs=%llu\n",
            obj->text_words, obj->data_words, obj->bss_words,
            obj->symbol_count, obj->reloc_count);
     if (obj->integer_abi != DOBJ_ABI_UNSPECIFIED)
         printf("integer ABI: %d\n", obj->integer_abi);
+    for (i = 0ULL; i < obj->region_count; ++i)
+        printf("gc-region: .text+%06llo words=%llu\n",
+               obj->regions[i].start, obj->regions[i].words);
     if (obj->data_words >= 3ULL &&
         word_equal(obj->data[0], sixbit_word("MRES1 "))) {
         p10_ulong initialized = obj->data[1].lh & HALF_MASK;
